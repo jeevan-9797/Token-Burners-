@@ -1,0 +1,44 @@
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from chainproof.schemas.models import AnalyzerResult, DependencyChange, ScanReport
+
+
+@dataclass(frozen=True)
+class ArtifactPair:
+    """Dependency change with paths to unpacked artifact roots."""
+
+    dependency: DependencyChange
+    old_root: Path | None
+    new_root: Path
+
+
+@dataclass(frozen=True)
+class ApplicationContext:
+    """Application tree used for reachability checks, when available."""
+
+    root: Path | None = None
+
+
+@dataclass(frozen=True)
+class AnalysisMetadata:
+    """Registry metadata for the old and new versions, when available."""
+
+    old: Mapping[str, object] | None = None
+    new: Mapping[str, object] | None = None
+
+
+class Analyzer(Protocol):
+    def analyze(
+        self, pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
+    ) -> AnalyzerResult: ...
+
+
+class ReportStore(Protocol):
+    def save(self, report: ScanReport) -> None: ...
+
+    def get(self, id: str) -> ScanReport | None: ...
+
+    def list_recent(self, limit: int = 20) -> list[ScanReport]: ...

@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "scan_id": "synthetic-review",
+  "case_id": "review",
+  "synthetic": true,
+  "decision": "WARN",
+  "dependencies": [
+    {
+      "dependency": {
+        "package_id": "pypi:demo-lib",
+        "package": "demo-lib",
+        "ecosystem": "pypi",
+        "install_path": null,
+        "change": "upgrade",
+        "old": "1.0.0",
+        "new": "1.0.1"
+      },
+      "coverage": "partial",
+      "reachability": "unknown",
+      "factors": {
+        "C": 60,
+        "P": 35,
+        "R": 40,
+        "O": 10,
+        "E": 75
+      },
+      "score": 51,
+      "decision": "WARN",
+      "reasons": [
+        "REVIEW_SCORE",
+        "PARTIAL_COVERAGE"
+      ],
+      "evidence": [
+        {
+          "path": "metadata.json",
+          "line": 3,
+          "message": "repository change"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "scan_id": "synthetic-hook",
+  "case_id": "hook",
+  "synthetic": true,
+  "decision": "BLOCK",
+  "dependencies": [
+    {
+      "dependency": {
+        "package_id": "npm:demo-lib",
+        "package": "demo-lib",
+        "ecosystem": "npm",
+        "install_path": "node_modules/demo-lib",
+        "change": "upgrade",
+        "old": "1.0.0",
+        "new": "1.0.1"
+      },
+      "coverage": "complete",
+      "reachability": "install",
+      "factors": {
+        "C": 100,
+        "P": 20,
+        "R": 100,
+        "O": 0,
+        "E": 100
+      },
+      "score": 70,
+      "decision": "BLOCK",
+      "reasons": [
+        "HIGH_SCORE",
+        "NEW_HOOK"
+      ],
+      "evidence": [
+        {
+          "path": "package.json",
+          "line": 5,
+          "message": "new install hook"
+        },
+        {
+          "path": "metadata.json",
+          "line": 3,
+          "message": "repository change"
+        }
+      ]
+    }
+  ]
+}

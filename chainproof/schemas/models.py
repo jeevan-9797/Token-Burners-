@@ -1,0 +1,131 @@
+from enum import StrEnum
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+NonEmpty = Annotated[str, StringConstraints(min_length=1)]
+Score = Annotated[int, Field(strict=True, ge=0, le=100)]
+CaseId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
+PackageId = Annotated[str, StringConstraints(pattern=r"^(?:npm|pypi):[^\s]+$")]
+
+
+class ContractModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Ecosystem(StrEnum):
+    NPM = "npm"
+    PYPI = "pypi"
+
+
+class Decision(StrEnum):
+    ALLOW = "ALLOW"
+    WARN = "WARN"
+    BLOCK = "BLOCK"
+
+
+class Coverage(StrEnum):
+    COMPLETE = "complete"
+    PARTIAL = "partial"
+
+
+class Reachability(StrEnum):
+    INSTALL = "install"
+    CALL = "call"
+    IMPORT = "import"
+    NONE = "none"
+    UNKNOWN = "unknown"
+
+
+class Change(StrEnum):
+    UPGRADE = "upgrade"
+    DOWNGRADE = "downgrade"
+    ADDED = "added"
+
+
+class ScanRequest(ContractModel):
+    case_id: CaseId = Field(examples=["hook"])
+
+
+class DependencyChange(ContractModel):
+    package_id: PackageId = Field(
+        description="Stable ecosystem-qualified canonical package name, excluding install path."
+    )
+    package: NonEmpty
+    ecosystem: Ecosystem
+    install_path: NonEmpty | None = Field(
+        default=None, description="Project-relative npm lockfile path for this installed copy."
+    )
+    change: Change
+    old: NonEmpty | None
+    new: NonEmpty
+
+    @model_validator(mode="after")
+    def validate_identity_and_versions(self) -> "DependencyChange":
+        if not self.package_id.startswith(f"{self.ecosystem.value}:"):
+            raise ValueError("package_id prefix must match ecosystem")
+        if self.install_path is not None and self.ecosystem != Ecosystem.NPM:
+            raise ValueError("install_path is only supported for npm")
+        if (self.old is None) != (self.change == Change.ADDED):
+            raise ValueError("old must be null exactly when change is added")
+        if self.old == self.new:
+            raise ValueError("old and new versions must differ")
+        return self
+
+
+class Evidence(ContractModel):
+    path: NonEmpty
+    line: Annotated[int, Field(strict=True, ge=1)] | None = Field(
+        description="One-based source line, or null when unavailable."
+    )
+    message: NonEmpty
+
+
+class RiskFactors(ContractModel):
+    C: Score = Field(description="Capability")
+    P: Score = Field(description="Provenance risk")
+    R: Score = Field(description="Reachability")
+    O: Score = Field(description="Obfuscation")  # noqa: E741 - v1 wire field
+    E: Score = Field(description="Evidence confidence")
+
+
+class AnalyzerResult(ContractModel):
+    coverage: Coverage
+    reachability: Reachability
+    new_capabilities: list[NonEmpty]
+    evidence: list[Evidence]
+
+
+class DependencyReport(ContractModel):
+    dependency: DependencyChange
+    coverage: Coverage
+    reachability: Reachability
+    factors: RiskFactors
+    score: Score
+    decision: Decision
+    reasons: list[NonEmpty]
+    evidence: list[Evidence]
+
+
+class ScanReport(ContractModel):
+    schema_version: Literal["1.0"]
+    scan_id: NonEmpty
+    case_id: CaseId
+    synthetic: bool
+    decision: Decision
+    dependencies: list[DependencyReport]
+
+
+class HealthResponse(ContractModel):
+    status: Literal["ok"]
+
+
+class ErrorDetail(ContractModel):
+    location: list[str | int]
+    message: str
+
+
+class ErrorResponse(ContractModel):
+    code: NonEmpty
+    message: NonEmpty
+    details: list[ErrorDetail] = Field(default_factory=list)

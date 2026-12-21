@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "Coverage": {
+      "enum": [
+        "complete",
+        "partial"
+      ],
+      "title": "Coverage",
+      "type": "string"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "One-based source line, or null when unavailable.",
+          "title": "Line"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "line",
+        "message"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "Reachability": {
+      "enum": [
+        "install",
+        "call",
+        "import",
+        "none",
+        "unknown"
+      ],
+      "title": "Reachability",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "coverage": {
+      "$ref": "#/$defs/Coverage"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/Evidence"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "new_capabilities": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "New Capabilities",
+      "type": "array"
+    },
+    "reachability": {
+      "$ref": "#/$defs/Reachability"
+    }
+  },
+  "required": [
+    "coverage",
+    "reachability",
+    "new_capabilities",
+    "evidence"
+  ],
+  "title": "AnalyzerResult",
+  "type": "object"
+}
