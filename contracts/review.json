@@ -18,7 +18,7 @@
       "coverage": "partial",
       "reachability": "unknown",
       "factors": {
-        "C": 60,
+        "C": 74,
         "P": 35,
         "R": 40,
         "O": 10,

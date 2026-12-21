@@ -2,7 +2,7 @@
 
 The local app exposes Swagger UI at `/docs` and the machine-readable API at `/openapi.json`. Consumers can use the checked-in [OpenAPI document](../contracts/openapi.json) without running the app.
 
-| Method and path | Contracted success | Phase 1 behavior |
+| Method and path | Contracted success | Current behavior |
 | --- | --- | --- |
 | `GET /health` | `200` with `{"status":"ok"}` | Live process liveness check |
 | `POST /v1/scans` | `201` with a `ScanReport` | Valid request returns `501` |
@@ -44,4 +44,6 @@ The [report schema](../contracts/report.schema.json) covers the complete report 
 | Reachability | `install`, `call`, `import`, `none`, `unknown` |
 | Change | `upgrade`, `downgrade`, `added` |
 
-Risk factors `C`, `P`, `R`, `O`, `E` and the dependency score are integers from 0 to 100. They represent capability, provenance risk, reachability, obfuscation, and evidence confidence. Fixture scores are fixed contract data. Scoring weights, aggregation, and decision thresholds remain pending.
+Risk factors `C`, `P`, `R`, `O`, `E` and the dependency score are integers from 0 to 100. The factors represent dangerous capability, provenance anomaly, reachability, obfuscation, and exposure. Phase 2 changes the meaning of `E` from evidence confidence to exposure. The report wire keys and types are unchanged.
+
+The review fixture now uses `C = 74` to retain the promised rounded result of `51 WARN` under the Phase 2 formula. Its original factors sum to 46.25 under that formula. See the [integration contract](INTEGRATION_CONTRACT.md) for weights, thresholds, and reason codes.

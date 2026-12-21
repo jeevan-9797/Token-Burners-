@@ -53,6 +53,55 @@
       ],
       "title": "Reachability",
       "type": "string"
+    },
+    "RiskFactors": {
+      "additionalProperties": false,
+      "properties": {
+        "C": {
+          "description": "Capability",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "C",
+          "type": "integer"
+        },
+        "E": {
+          "description": "Exposure",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "E",
+          "type": "integer"
+        },
+        "O": {
+          "description": "Obfuscation",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "O",
+          "type": "integer"
+        },
+        "P": {
+          "description": "Provenance risk",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "P",
+          "type": "integer"
+        },
+        "R": {
+          "description": "Reachability",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "R",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "C",
+        "P",
+        "R",
+        "O",
+        "E"
+      ],
+      "title": "RiskFactors",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -66,6 +115,18 @@
       },
       "title": "Evidence",
       "type": "array"
+    },
+    "factors": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RiskFactors"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Analyzer-supplied factors required for policy evaluation."
     },
     "new_capabilities": {
       "items": {

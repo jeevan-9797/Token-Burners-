@@ -2,7 +2,7 @@
 
 ChainProof is a software supply-chain security platform from Team Token Burners. It is designed to compare npm and PyPI dependency versions and return an ALLOW, WARN, or BLOCK decision based on newly introduced capabilities, provenance, and reachability.
 
-Phase 1 provides the backend service, versioned contracts, and synthetic fixtures. The health endpoint and API documentation are live. Scan and export operations return HTTP 501.
+Phase 2 adds manifest comparison and deterministic risk policy to the backend service and its versioned contracts. The health endpoint and API documentation are live. Scan and export operations return HTTP 501 while live orchestration is pending.
 
 ## Setup and startup
 

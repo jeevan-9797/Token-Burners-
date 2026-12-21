@@ -93,7 +93,10 @@ def test_analyzer_schema_round_trip_and_rejects_invalid_coverage():
     Draft202012Validator.check_schema(schema)
     validator = Draft202012Validator(schema)
     validator.validate(payload)
-    assert AnalyzerResult.model_validate(payload).model_dump(mode="json") == payload
+    assert (
+        AnalyzerResult.model_validate(payload).model_dump(mode="json", exclude_unset=True)
+        == payload
+    )
     assert not validator.is_valid({**payload, "coverage": "invalid"})
 
 

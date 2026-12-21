@@ -10,6 +10,15 @@ The pair `(package_id, install_path)` identifies an installed copy. npm paths us
 
 Use `old: null` for `added`. Upgrades and downgrades require distinct, nonempty old and new version strings. Producers set the direction using ecosystem-specific version ordering. Pydantic enforces cross-field rules at runtime, including the ecosystem prefix, npm-only install paths, and nullable old versions.
 
+## Dependency comparison
+
+Use `compare_npm_lockfiles(base, head)` for npm or `compare_pypi_requirements(base, head)` for PyPI. Pass manifest contents as text. Both return a `DeltaResult` with validated changes ordered by canonical package name and install path, plus coverage and structured issues. Changes include additions, upgrades, and downgrades. Removals fall outside the v1 change enum.
+
+- npm reads the v3 `packages` map, uses an explicit registry name when present, and compares exact versions by SemVer precedence. Links, unresolved versions, and changes with equal SemVer precedence but different build metadata produce partial coverage. [npm lockfile reference](https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json/)
+- PyPI supports unconditional `name==version` pins, blank lines, and comments. It compares versions using PEP 440. Ranges, wildcard pins, markers, extras, URLs, includes, and other pip-specific forms produce partial coverage and are left unresolved. [Version specifiers](https://packaging.python.org/en/latest/specifications/version-specifiers/) · [Requirements file format](https://pip.pypa.io/en/stable/reference/requirements-file-format/)
+
+The comparators skip a dependency with unresolved version information. When unsupported base syntax could hide an unknown dependency, they suppress additions while retaining comparisons of known pins. Malformed manifests raise `ManifestError` with the input side and available location. The functions parse text without fetching, installing, or running dependencies.
+
 ## Analyzer interface
 
 ```python
@@ -18,7 +27,34 @@ analyze(pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata)
 
 `ArtifactPair` carries the dependency change and unpacked artifact root paths. Set `old_root` to `None` for additions. `ApplicationContext.root` is the application tree when available. `AnalysisMetadata.old` and `.new` carry the corresponding registry metadata mappings when available.
 
-Return coverage, reachability, newly introduced capability identifiers, and evidence as defined by the [analyzer schema](../contracts/analyzer.schema.json). Use partial coverage for incomplete analysis and unknown reachability when the available inputs cannot establish it. Evidence uses artifact-relative file paths and one-based source lines, with a null line when the source location is unavailable. The backend owns factor scoring and policy decisions. Jyotir owns the concrete adapter in `analyzer/`.
+Return coverage, reachability, capability identifiers, evidence, and `factors` as defined by the [analyzer schema](../contracts/analyzer.schema.json). The new field is optional for legacy payload validation. Phase 2 report construction requires all five factors. Use partial coverage for incomplete analysis and unknown reachability when the available inputs cannot establish it. Evidence uses artifact-relative file paths and one-based source lines, with a null line when the source location is unavailable. Jyotir owns the concrete adapter in `analyzer/`.
+
+## Scoring and policy
+
+`evaluate_risk(factors, capabilities=..., coverage=..., technical_failure=...)` returns the original integer factors, exact decimal weighted contributions, rounded score, ordered reason codes, and final decision. The backend sums the contributions and applies round-half-up to the total.
+
+| Factor | Meaning | Weight |
+| --- | --- | --- |
+| C | Dangerous capability | 35% |
+| P | Provenance anomaly | 25% |
+| R | Reachability | 20% |
+| O | Obfuscation | 10% |
+| E | Exposure | 10% |
+
+Scores of 0–39 start at ALLOW, 40–69 at WARN (`REVIEW_SCORE`), and 70–100 at BLOCK (`HIGH_SCORE`). Each of the following conditions sets a WARN floor. BLOCK takes precedence, and the score stays the same.
+
+| Condition | Reason code |
+| --- | --- |
+| `NEW_HOOK` capability | `NEW_HOOK` |
+| `MODIFIED_HOOK` capability | `MODIFIED_HOOK` |
+| `NEW_CREDENTIAL_PATH_ACCESS` capability | `NEW_CREDENTIAL_PATH_ACCESS` |
+| Both `NEW_NETWORK_ACCESS` and `NEW_ENVIRONMENT_ACCESS` capabilities | `NEW_NETWORK_AND_ENVIRONMENT_ACCESS` |
+| Partial analysis coverage | `PARTIAL_COVERAGE` |
+| Technical failure | `TECHNICAL_FAILURE` |
+
+`build_dependency_report(dependency, analysis)` computes policy from the structured analyzer result and attaches evidence. Free-text evidence and AI explanations have no policy input. Weighted contributions are available in the Python assessment. Existing report fields retain their shape.
+
+Use `aggregate_decision(reports, coverage=delta.coverage, technical_failure=...)` for the scan. It takes the strictest dependency decision with a WARN floor for partial manifest coverage or a technical failure. An empty, fully analyzed scan can return ALLOW. If parsing fails, the analyzer fails, or factors are missing, the caller must propagate the failure or set `technical_failure=True` to aggregate available reports. A failed comparison or report build supplies no fabricated score.
 
 ## Report store interface
 
@@ -32,10 +68,10 @@ Use `scan_id` as the persistence key. Save the complete report atomically and re
 
 ## Team handoff
 
-| Owner | Phase 1 handoff |
+| Owner | Phase 2 handoff |
 | --- | --- |
-| Jeevan | Own Pydantic models, API, delta and policy modules. Coordinate any shared contract changes and regenerate the snapshots. |
-| Jyotir | Implement the `Analyzer` protocol in the teammate-owned module. Use partial coverage and unknown reachability where appropriate. Validate output against the analyzer schema. |
-| Tabitha | Use the README verification commands in GitHub Actions. Exercise the documented live health and error responses. Use the synthetic reports to test downstream integrations. |
-| Hemachandra | Use OpenAPI for request and response types. Use synthetic reports for UI development and render the API's 501 error separately from empty results. |
-| Kushmitha | Implement the `ReportStore` protocol and verify report round-tripping and newest-first ordering. Use the labeled synthetic cases for research and pitch examples. |
+| Jeevan | Integrate the comparators and policy into future scan orchestration. Pass coverage and failure state into aggregation. |
+| Jyotir | Populate `AnalyzerResult.factors`, use exposure for `E`, and emit the documented structured capability identifiers. |
+| Tabitha | Run the README checks in GitHub Actions. Use the regenerated schemas and verify the revised review fixture and policy reason codes. |
+| Hemachandra | Label `E` as exposure, render policy reason codes, and keep the API's 501 response distinct from empty results. |
+| Kushmitha | Round-trip the existing report structure and retain backend scores and decisions. Use the updated synthetic review factors in examples and research. |

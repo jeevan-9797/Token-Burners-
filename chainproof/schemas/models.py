@@ -86,7 +86,7 @@ class RiskFactors(ContractModel):
     P: Score = Field(description="Provenance risk")
     R: Score = Field(description="Reachability")
     O: Score = Field(description="Obfuscation")  # noqa: E741 - v1 wire field
-    E: Score = Field(description="Evidence confidence")
+    E: Score = Field(description="Exposure")
 
 
 class AnalyzerResult(ContractModel):
@@ -94,6 +94,9 @@ class AnalyzerResult(ContractModel):
     reachability: Reachability
     new_capabilities: list[NonEmpty]
     evidence: list[Evidence]
+    factors: RiskFactors | None = Field(
+        default=None, description="Analyzer-supplied factors required for policy evaluation."
+    )
 
 
 class DependencyReport(ContractModel):
