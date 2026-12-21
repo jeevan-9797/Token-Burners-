@@ -1,0 +1,261 @@
+"""Coordinate scanning with injected analyzer and storage implementations."""
+
+import logging
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, wait
+from contextlib import contextmanager
+from pathlib import Path
+from threading import BoundedSemaphore
+from time import perf_counter
+from typing import Any
+from uuid import uuid4
+
+from pydantic import ValidationError
+
+from chainproof.delta import ManifestError, compare_npm_lockfiles, compare_pypi_requirements
+from chainproof.policy import aggregate_decision, build_dependency_report
+from chainproof.schemas.models import (
+    AnalyzerResult,
+    CaseId,
+    ContractModel,
+    Ecosystem,
+    NonEmpty,
+    PackageId,
+    ScanReport,
+)
+from chainproof.services.interfaces import (
+    AnalysisMetadata,
+    Analyzer,
+    ApplicationContext,
+    ArtifactPair,
+    ReportStore,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class SourceSnapshot(ContractModel):
+    package_id: PackageId
+    install_path: NonEmpty | None = None
+    version: NonEmpty
+    root: Path
+    metadata: dict[str, Any] | None = None
+
+    @property
+    def key(self) -> tuple[str, str | None, str]:
+        return self.package_id, self.install_path, self.version
+
+
+class ScanBundle(ContractModel):
+    case_id: CaseId
+    ecosystem: Ecosystem
+    base_manifest: str
+    head_manifest: str
+    snapshots: tuple[SourceSnapshot, ...] = ()
+    app_root: Path | None = None
+
+
+class ScanError(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+CaseProvider = Callable[[str], ScanBundle | None]
+
+
+@contextmanager
+def scan_stage(scan_id: str, stage: str):
+    started = perf_counter()
+    outcome = "ok"
+    try:
+        yield
+    except Exception:
+        outcome = "error"
+        raise
+    finally:
+        logger.info(
+            "scan_stage",
+            extra={
+                "scan_id": scan_id,
+                "stage": stage,
+                "duration_ms": round((perf_counter() - started) * 1000, 2),
+                "outcome": outcome,
+            },
+        )
+
+
+class ScanService:
+    def __init__(
+        self,
+        analyzer: Analyzer | None,
+        store: ReportStore | None,
+        *,
+        cases: CaseProvider | None = None,
+        synthetic: bool = False,
+        analysis_timeout: float = 10,
+    ) -> None:
+        self.analyzer = analyzer
+        self.store = store
+        self.cases = cases
+        self.synthetic = synthetic
+        self.analysis_timeout = analysis_timeout
+        self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="chainproof-analyzer")
+        self._slots = BoundedSemaphore(4)
+
+    def close(self) -> None:
+        self._executor.shutdown(wait=False, cancel_futures=True)
+
+    def scan_case(self, case_id: str) -> ScanReport:
+        self._check_dependencies()
+        if self.cases is None:
+            raise ScanError("CASE_PROVIDER_UNAVAILABLE", "No scan case provider is configured.")
+        bundle = self.cases(case_id)
+        if bundle is None:
+            raise ScanError("UNKNOWN_CASE", "Unknown scan case.")
+        if bundle.case_id != case_id:
+            raise ScanError("INVALID_BUNDLE", "The bundle ID does not match the requested case.")
+        return self.scan_bundle(bundle)
+
+    def _check_dependencies(self) -> None:
+        if self.analyzer is None:
+            raise ScanError("ANALYZER_UNAVAILABLE", "No analyzer is configured for this mode.")
+        self._store()
+
+    def _store(self) -> ReportStore:
+        if self.store is None:
+            raise ScanError("STORE_UNAVAILABLE", "No report store is configured.")
+        return self.store
+
+    def get(self, scan_id: str) -> ScanReport:
+        store = self._store()
+        try:
+            report = store.get(scan_id)
+        except Exception:
+            raise ScanError(
+                "STORE_UNAVAILABLE", "The report store could not read the scan."
+            ) from None
+        if report is None:
+            raise ScanError("SCAN_NOT_FOUND", "Scan not found.")
+        return report
+
+    def list_recent(self, limit: int) -> list[ScanReport]:
+        store = self._store()
+        try:
+            return store.list_recent(limit)
+        except Exception:
+            raise ScanError("STORE_UNAVAILABLE", "The report store could not list scans.") from None
+
+    def scan_bundle(self, bundle: ScanBundle) -> ScanReport:
+        scan_id = str(uuid4())
+        self._check_dependencies()
+        with scan_stage(scan_id, "validation"):
+            try:
+                bundle = ScanBundle.model_validate(bundle.model_dump())
+            except ValidationError:
+                raise ScanError("INVALID_BUNDLE", "The scan bundle is invalid.") from None
+            snapshots = {snapshot.key: snapshot for snapshot in bundle.snapshots}
+            if len(snapshots) != len(bundle.snapshots):
+                raise ScanError("INVALID_BUNDLE", "The scan bundle has duplicate snapshots.")
+            if bundle.app_root is not None and not bundle.app_root.is_dir():
+                raise ScanError("INVALID_BUNDLE", "The application snapshot is unavailable.")
+
+        with scan_stage(scan_id, "delta"):
+            compare = (
+                compare_npm_lockfiles
+                if bundle.ecosystem == Ecosystem.NPM
+                else compare_pypi_requirements
+            )
+            try:
+                delta = compare(bundle.base_manifest, bundle.head_manifest)
+            except ManifestError:
+                raise ScanError("INVALID_MANIFEST", "A dependency manifest is malformed.") from None
+
+        reports = []
+        app = ApplicationContext(root=bundle.app_root)
+        for change in delta.changes:
+            with scan_stage(scan_id, "resolve_snapshots"):
+                prefix = (change.package_id, change.install_path)
+                old = snapshots.get((*prefix, change.old)) if change.old is not None else None
+                new = snapshots.get((*prefix, change.new))
+                if new is None or (change.old is not None and old is None):
+                    raise ScanError(
+                        "MISSING_SNAPSHOT", "A required dependency snapshot is missing."
+                    )
+                if not new.root.is_dir() or (old is not None and not old.root.is_dir()):
+                    raise ScanError(
+                        "MISSING_SNAPSHOT", "A required dependency snapshot is unavailable."
+                    )
+                pair = ArtifactPair(change, old.root if old else None, new.root)
+                metadata = AnalysisMetadata(old.metadata if old else None, new.metadata)
+
+            with scan_stage(scan_id, "analyze"):
+                analysis = self._analyze(pair, app, metadata)
+
+            with scan_stage(scan_id, "policy"):
+                reports.append(build_dependency_report(change, analysis))
+
+        with scan_stage(scan_id, "aggregate"):
+            report = ScanReport(
+                schema_version="1.0",
+                scan_id=scan_id,
+                case_id=bundle.case_id,
+                synthetic=self.synthetic,
+                decision=aggregate_decision(reports, coverage=delta.coverage),
+                dependencies=reports,
+            )
+        with scan_stage(scan_id, "persist"):
+            try:
+                self._store().save(report)
+            except Exception:
+                raise ScanError(
+                    "STORE_UNAVAILABLE", "The report store could not save the scan."
+                ) from None
+        logger.info(
+            "scan_completed",
+            extra={
+                "scan_id": scan_id,
+                "decision": report.decision,
+                "synthetic": report.synthetic,
+                "dependency_count": len(reports),
+                "coverage": delta.coverage,
+            },
+        )
+        return report
+
+    def _analyze(
+        self, pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
+    ) -> AnalyzerResult:
+        analyzer = self.analyzer
+        if analyzer is None:
+            raise ScanError("ANALYZER_UNAVAILABLE", "No analyzer is configured for this mode.")
+        if not self._slots.acquire(blocking=False):
+            raise ScanError("ANALYZER_UNAVAILABLE", "All analyzer workers are busy.")
+        try:
+            future = self._executor.submit(analyzer.analyze, pair, app, metadata)
+        except RuntimeError:
+            self._slots.release()
+            raise ScanError("ANALYZER_UNAVAILABLE", "The analyzer is shutting down.") from None
+        future.add_done_callback(lambda _: self._slots.release())
+        if not wait((future,), timeout=self.analysis_timeout).done:
+            future.cancel()
+            raise ScanError("ANALYSIS_TIMEOUT", "Dependency analysis timed out.")
+        try:
+            raw = future.result()
+        except TimeoutError:
+            raise ScanError("ANALYSIS_TIMEOUT", "Dependency analysis timed out.") from None
+        except Exception:
+            raise ScanError(
+                "ANALYZER_FAILED", "The analyzer could not complete dependency analysis."
+            ) from None
+        try:
+            data = raw.model_dump() if isinstance(raw, AnalyzerResult) else raw
+            analysis = AnalyzerResult.model_validate(data)
+        except ValidationError:
+            raise ScanError(
+                "INVALID_ANALYZER_RESULT", "The analyzer returned invalid data."
+            ) from None
+        if analysis.factors is None:
+            raise ScanError("MISSING_RISK_FACTORS", "The analyzer did not supply risk factors.")
+        analysis.evidence.sort(key=lambda item: (item.path, item.line or 0, item.message))
+        return analysis

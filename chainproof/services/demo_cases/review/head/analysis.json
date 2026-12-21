@@ -1,0 +1,19 @@
+{
+  "coverage": "partial",
+  "reachability": "unknown",
+  "new_capabilities": [],
+  "factors": {
+    "C": 60,
+    "P": 0,
+    "R": 100,
+    "O": 0,
+    "E": 100
+  },
+  "evidence": [
+    {
+      "path": "metadata.json",
+      "line": 3,
+      "message": "repository change"
+    }
+  ]
+}

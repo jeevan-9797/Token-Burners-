@@ -2,24 +2,34 @@
 
 The local app exposes Swagger UI at `/docs` and the machine-readable API at `/openapi.json`. Consumers can use the checked-in [OpenAPI document](../contracts/openapi.json) without running the app.
 
-| Method and path | Contracted success | Current behavior |
-| --- | --- | --- |
-| `GET /health` | `200` with `{"status":"ok"}` | Live process liveness check |
-| `POST /v1/scans` | `201` with a `ScanReport` | Valid request returns `501` |
-| `GET /v1/scans` | `200` with an array of `ScanReport`, newest first | Valid request returns `501` |
-| `GET /v1/scans/{id}` | `200` with a `ScanReport` | `501` |
-| `GET /v1/scans/{id}/report.json` | `200` with a `ScanReport` as `application/json` | `501` |
-| `GET /v1/scans/{id}/report.sarif` | `200` with SARIF 2.1.0 as `application/sarif+json` | `501` |
-| `GET /v1/scans/{id}/comment.md` | `200` with Markdown as `text/markdown` | `501` |
+| Method and path | Success |
+| --- | --- |
+| `GET /health` | `200` with `{"status":"ok"}` |
+| `POST /v1/scans` | `201` with a saved `ScanReport` |
+| `GET /v1/scans` | `200` with an array of `ScanReport`, newest first |
+| `GET /v1/scans/{id}` | `200` with a `ScanReport` |
+| `GET /v1/scans/{id}/report.json` | `200` attachment as `application/json` |
+| `GET /v1/scans/{id}/report.sarif` | `200` SARIF 2.1.0 attachment as `application/sarif+json` |
+| `GET /v1/scans/{id}/comment.md` | `200` Markdown attachment as `text/markdown` |
 
-Send JSON such as `{"case_id":"hook"}` to create a scan. `case_id` starts with a lowercase letter and can contain up to 64 lowercase letters, digits, underscores, and hyphens. Scan IDs are opaque. The list endpoint accepts `limit` from 1 to 100 and defaults to 20. A missing scan ID will return `404` on the single-scan and export endpoints once live storage is connected.
+Send `Content-Type: application/json` and a body such as `{"case_id":"hook"}`. `case_id` starts with a lowercase letter and can contain up to 64 lowercase letters, digits, underscores, and hyphens. A completed ALLOW, WARN, or BLOCK scan returns 201. Save the returned opaque `scan_id` for retrieval and downloads. The list endpoint accepts `limit` from 1 to 100 and defaults to 20.
 
-Validation failures return `422` with code `VALIDATION_ERROR` and `details` entries containing the input location and message. Unhandled failures return `500` with a generic message. Valid Phase 1 scan requests return this JSON error envelope.
+Enable fixture mode via `CHAINPROOF_SCAN_MODE=fixture` to use `clean`, `review`, and `hook`. Display a synthetic badge whenever `synthetic` is true. Configure `CHAINPROOF_CORS_ORIGINS` with the frontend's exact origin, including scheme and port. History is per process in fixture mode. Real mode uses injected adapters and a server-side case provider.
+
+Error responses use `ErrorResponse`. Check HTTP status independently from the scan decision.
+
+| Status | Codes |
+| --- | --- |
+| 404 | `SCAN_NOT_FOUND` |
+| 422 | `VALIDATION_ERROR`, `UNKNOWN_CASE`, `INVALID_BUNDLE`, `INVALID_MANIFEST`, `MISSING_SNAPSHOT` |
+| 500 | `ANALYZER_FAILED`, `INVALID_ANALYZER_RESULT`, `MISSING_RISK_FACTORS`, `INTERNAL_ERROR` |
+| 503 | `ANALYZER_UNAVAILABLE`, `STORE_UNAVAILABLE`, `CASE_PROVIDER_UNAVAILABLE` |
+| 504 | `ANALYSIS_TIMEOUT` |
 
 ```json
 {
-  "code": "NOT_IMPLEMENTED",
-  "message": "Live scan operations are unavailable in Phase 1.",
+  "code": "SCAN_NOT_FOUND",
+  "message": "Scan not found.",
   "details": []
 }
 ```
@@ -46,4 +56,4 @@ The [report schema](../contracts/report.schema.json) covers the complete report 
 
 Risk factors `C`, `P`, `R`, `O`, `E` and the dependency score are integers from 0 to 100. The factors represent dangerous capability, provenance anomaly, reachability, obfuscation, and exposure. Phase 2 changes the meaning of `E` from evidence confidence to exposure. The report wire keys and types are unchanged.
 
-The review fixture now uses `C = 74` to retain the promised rounded result of `51 WARN` under the Phase 2 formula. Its original factors sum to 46.25 under that formula. See the [integration contract](INTEGRATION_CONTRACT.md) for weights, thresholds, and reason codes.
+The review fixture uses the agreed factors `C=60, P=0, R=100, O=0, E=100`. The formula yields exactly `51 WARN`. The [integration contract](INTEGRATION_CONTRACT.md) lists weights, thresholds, and reason codes.

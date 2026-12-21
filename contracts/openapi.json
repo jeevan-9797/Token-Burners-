@@ -382,7 +382,7 @@
     }
   },
   "info": {
-    "description": "Phase 1 contracts. Live scan operations return HTTP 501.",
+    "description": "Dependency scan reports. Fixture-mode reports are labeled synthetic.",
     "title": "ChainProof",
     "version": "0.1.0"
   },
@@ -461,7 +461,7 @@
             },
             "description": "Unexpected server error"
           },
-          "501": {
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -469,7 +469,7 @@
                 }
               }
             },
-            "description": "Live scan operations are pending"
+            "description": "A required service is unavailable"
           }
         },
         "summary": "List Scans",
@@ -520,7 +520,7 @@
             },
             "description": "Unexpected server error"
           },
-          "501": {
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -528,7 +528,17 @@
                 }
               }
             },
-            "description": "Live scan operations are pending"
+            "description": "A required service is unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Analyzer deadline exceeded"
           }
         },
         "summary": "Create Scan",
@@ -593,7 +603,7 @@
             },
             "description": "Unexpected server error"
           },
-          "501": {
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -601,7 +611,7 @@
                 }
               }
             },
-            "description": "Live scan operations are pending"
+            "description": "A required service is unavailable"
           }
         },
         "summary": "Get Scan",
@@ -666,7 +676,7 @@
             },
             "description": "Unexpected server error"
           },
-          "501": {
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -674,7 +684,7 @@
                 }
               }
             },
-            "description": "Live scan operations are pending"
+            "description": "A required service is unavailable"
           }
         },
         "summary": "Get Markdown Comment",
@@ -739,7 +749,7 @@
             },
             "description": "Unexpected server error"
           },
-          "501": {
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -747,7 +757,7 @@
                 }
               }
             },
-            "description": "Live scan operations are pending"
+            "description": "A required service is unavailable"
           }
         },
         "summary": "Get Json Report",
@@ -812,7 +822,7 @@
             },
             "description": "Unexpected server error"
           },
-          "501": {
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -820,7 +830,7 @@
                 }
               }
             },
-            "description": "Live scan operations are pending"
+            "description": "A required service is unavailable"
           }
         },
         "summary": "Get Sarif Report",

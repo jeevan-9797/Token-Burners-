@@ -2,7 +2,7 @@
 
 ChainProof is a software supply-chain security platform from Team Token Burners. It is designed to compare npm and PyPI dependency versions and return an ALLOW, WARN, or BLOCK decision based on newly introduced capabilities, provenance, and reachability.
 
-Phase 2 adds manifest comparison and deterministic risk policy to the backend service and its versioned contracts. The health endpoint and API documentation are live. Scan and export operations return HTTP 501 while live orchestration is pending.
+Phase 3 adds a shared scan service, FastAPI endpoints, and a CLI. The service compares manifests, resolves local snapshots, validates analyzer output, applies risk policy, and saves completed reports.
 
 ## Setup and startup
 
@@ -11,12 +11,33 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run th
 ```sh
 uv python install 3.11
 uv sync --locked --python 3.11
+Copy-Item .env.example .env
 uv run --locked uvicorn chainproof.main:app --host 127.0.0.1 --port 8000
 ```
 
 Open [health](http://127.0.0.1:8000/health), [Swagger UI](http://127.0.0.1:8000/docs), or [OpenAPI JSON](http://127.0.0.1:8000/openapi.json).
 
-Copy `.env.example` to `.env` to customize local settings. Process environment variables take precedence over `.env`. The defaults are `CHAINPROOF_ENVIRONMENT=development` and `CHAINPROOF_LOG_LEVEL=INFO`. Application lifecycle and exception logs are JSON lines on stderr.
+The copy command uses PowerShell. On macOS or Linux, use `cp .env.example .env`. Process environment variables take precedence over `.env`.
+
+To run the demo API, set `CHAINPROOF_SCAN_MODE=fixture` in `.env` and restart. POST `{"case_id":"hook"}` to `/v1/scans`. The response sets `synthetic: true`. Real mode is the default and returns 503 until an analyzer, report store, and case provider are injected. Fixture mode uses predefined findings and temporary storage. Reports disappear when the server restarts, and each worker has its own history.
+
+Set `CHAINPROOF_CORS_ORIGINS` to a JSON array of exact frontend origins, such as `["http://localhost:3000"]`. The default allows no cross-origin requests. Set `CHAINPROOF_ANALYSIS_TIMEOUT_SECONDS` to change the per-dependency analyzer deadline, which defaults to 10 seconds. Structured scan logs on stderr include the scan ID, stage, duration, and outcome.
+
+## CLI and artifacts
+
+```sh
+uv run --locked python -m chainproof scan --bundle cases/hook --out out
+```
+
+The checked-in bundle explicitly selects a synthetic case. Use `cases/clean`, `cases/review`, or `cases/hook`. Each completed scan writes `report.json`, `report.sarif`, and `comment.md`, including BLOCK scans.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | ALLOW or WARN |
+| 1 | BLOCK |
+| 2 | Technical failure |
+
+WARN requires human review. Exit code 0 alone cannot enforce approval. Inspect the JSON report's `decision` in CI before advancing a WARN scan.
 
 ## Verification and contract generation
 

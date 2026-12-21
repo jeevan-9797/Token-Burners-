@@ -1,0 +1,26 @@
+{
+  "coverage": "complete",
+  "reachability": "install",
+  "new_capabilities": [
+    "NEW_HOOK"
+  ],
+  "factors": {
+    "C": 100,
+    "P": 20,
+    "R": 100,
+    "O": 0,
+    "E": 100
+  },
+  "evidence": [
+    {
+      "path": "package.json",
+      "line": 5,
+      "message": "new install hook"
+    },
+    {
+      "path": "metadata.json",
+      "line": 3,
+      "message": "repository change"
+    }
+  ]
+}

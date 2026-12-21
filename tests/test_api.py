@@ -5,12 +5,19 @@ from fastapi.testclient import TestClient
 
 from chainproof.config import Settings
 from chainproof.main import create_app
-from chainproof.schemas.models import ErrorResponse
+from chainproof.schemas.models import ErrorResponse, ScanReport
+from chainproof.services.development import FixtureAnalyzer, InMemoryReportStore, demo_bundle
 
 
 @pytest.fixture
 def client():
-    with TestClient(create_app(Settings(environment="test"))) as test_client:
+    with TestClient(create_app(Settings(environment="test", scan_mode="real"))) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def fixture_client():
+    with TestClient(create_app(Settings(environment="test", scan_mode="fixture"))) as test_client:
         yield test_client
 
 
@@ -75,8 +82,9 @@ def test_swagger_and_openapi(client):
 )
 def test_scan_routes_unavailable(client, method, path, body):
     response = client.request(method, path, json=body)
-    assert response.status_code == 501
-    assert ErrorResponse.model_validate(response.json()).code == "NOT_IMPLEMENTED"
+    assert response.status_code == 503
+    error = ErrorResponse.model_validate(response.json())
+    assert error.code == ("ANALYZER_UNAVAILABLE" if method == "POST" else "STORE_UNAVAILABLE")
     assert "dependencies" not in response.json()
 
 
@@ -115,3 +123,149 @@ def test_unexpected_error_has_generic_response():
     assert response.status_code == 500
     assert ErrorResponse.model_validate(response.json()).code == "INTERNAL_ERROR"
     assert "private exception details" not in response.text
+
+
+def test_fixture_create_retrieve_history_and_downloads(fixture_client):
+    clean = fixture_client.post("/v1/scans", json={"case_id": "clean"})
+    response = fixture_client.post("/v1/scans", json={"case_id": "hook"})
+    assert clean.status_code == response.status_code == 201
+    report = ScanReport.model_validate(response.json())
+    assert report.synthetic and report.decision == "BLOCK"
+    base = f"/v1/scans/{report.scan_id}"
+    assert fixture_client.get(base).json() == response.json()
+    assert fixture_client.get("/v1/scans", params={"limit": 1}).json() == [response.json()]
+
+    download = fixture_client.get(f"{base}/report.json")
+    assert download.status_code == 200
+    assert download.json() == response.json()
+    assert download.headers["content-disposition"] == 'attachment; filename="report.json"'
+    sarif = fixture_client.get(f"{base}/report.sarif")
+    assert sarif.status_code == 200
+    assert sarif.headers["content-type"] == "application/sarif+json"
+    assert sarif.json()["runs"][0]["properties"]["scanId"] == report.scan_id
+    markdown = fixture_client.get(f"{base}/comment.md")
+    assert markdown.status_code == 200
+    assert markdown.headers["content-type"].startswith("text/markdown")
+    assert "Synthetic demonstration" in markdown.text
+
+
+@pytest.mark.parametrize(
+    ("suffix", "kind"),
+    [
+        ("", "id"),
+        ("/report.json", "json"),
+        ("/report.sarif", "sarif"),
+        ("/comment.md", "markdown"),
+    ],
+)
+def test_missing_scan_and_exports(fixture_client, suffix, kind):
+    response = fixture_client.get(f"/v1/scans/unknown{suffix}")
+    assert response.status_code == 404, kind
+    assert ErrorResponse.model_validate(response.json()).code == "SCAN_NOT_FOUND"
+
+
+def test_unknown_case_and_request_cannot_switch_modes(fixture_client):
+    response = fixture_client.post("/v1/scans", json={"case_id": "unknown"})
+    assert response.status_code == 422
+    assert ErrorResponse.model_validate(response.json()).code == "UNKNOWN_CASE"
+    response = fixture_client.post("/v1/scans", json={"case_id": "hook", "mode": "real"})
+    assert response.status_code == 422
+    assert ErrorResponse.model_validate(response.json()).code == "VALIDATION_ERROR"
+
+
+def test_real_mode_requires_case_provider():
+    app = create_app(
+        Settings(environment="test", scan_mode="real"),
+        analyzer=FixtureAnalyzer(),
+        store=InMemoryReportStore(),
+    )
+    with TestClient(app) as client:
+        response = client.post("/v1/scans", json={"case_id": "hook"})
+    assert response.status_code == 503
+    assert ErrorResponse.model_validate(response.json()).code == "CASE_PROVIDER_UNAVAILABLE"
+
+
+def test_real_mode_uses_injected_adapters(tmp_path):
+    from chainproof.schemas.models import AnalyzerResult, RiskFactors
+    from chainproof.services.scan import ScanBundle, SourceSnapshot
+
+    class Analyzer:
+        def analyze(self, pair, app, metadata):
+            assert pair.old_root is None
+            assert pair.new_root == tmp_path
+            assert metadata.new == {"origin": "test catalog"}
+            return AnalyzerResult(
+                coverage="complete",
+                reachability="none",
+                new_capabilities=[],
+                evidence=[],
+                factors=RiskFactors(C=0, P=0, R=0, O=0, E=0),
+            )
+
+    bundle = ScanBundle(
+        case_id="internal",
+        ecosystem="pypi",
+        base_manifest="",
+        head_manifest="demo==2",
+        snapshots=(
+            SourceSnapshot(
+                package_id="pypi:demo",
+                version="2",
+                root=tmp_path,
+                metadata={"origin": "test catalog"},
+            ),
+        ),
+    )
+    store = InMemoryReportStore()
+    app = create_app(
+        Settings(environment="test", scan_mode="real"),
+        analyzer=Analyzer(),
+        store=store,
+        cases=lambda case_id: bundle if case_id == "internal" else None,
+    )
+    with TestClient(app) as client:
+        response = client.post("/v1/scans", json={"case_id": "internal"})
+        assert response.status_code == 201
+        report = ScanReport.model_validate(response.json())
+        assert report.synthetic is False
+        assert report.decision == "ALLOW"
+        assert store.get(report.scan_id) == report
+
+
+@pytest.mark.parametrize(
+    ("failure", "status", "code"),
+    [(TimeoutError(), 504, "ANALYSIS_TIMEOUT"), (RuntimeError(), 500, "ANALYZER_FAILED")],
+)
+def test_injected_analyzer_errors_are_explicit(failure, status, code):
+    class FailingAnalyzer:
+        def analyze(self, pair, app, metadata):
+            raise failure
+
+    app = create_app(
+        Settings(environment="test", scan_mode="real"),
+        analyzer=FailingAnalyzer(),
+        store=InMemoryReportStore(),
+        cases=demo_bundle,
+    )
+    with TestClient(app) as client:
+        response = client.post("/v1/scans", json={"case_id": "hook"})
+        assert client.get("/v1/scans").json() == []
+    assert response.status_code == status
+    assert ErrorResponse.model_validate(response.json()).code == code
+
+
+def test_cors_allows_configured_frontend(monkeypatch):
+    monkeypatch.setenv("CHAINPROOF_CORS_ORIGINS", '["http://localhost:3000"]')
+    with TestClient(create_app(Settings(environment="test"))) as client:
+        response = client.options(
+            "/v1/scans",
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type",
+            },
+        )
+        denied = client.get("/health", headers={"Origin": "https://example.invalid"})
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert "access-control-allow-origin" not in denied.headers

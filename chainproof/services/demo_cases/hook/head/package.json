@@ -1,0 +1,7 @@
+{
+  "name": "demo-lib",
+  "version": "1.0.1",
+  "scripts": {
+    "install": "echo synthetic fixture"
+  }
+}

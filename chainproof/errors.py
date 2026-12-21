@@ -2,18 +2,27 @@ import logging
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException
+from starlette.middleware.base import RequestResponseEndpoint
 
 from chainproof.schemas.models import ErrorDetail, ErrorResponse
+from chainproof.services.scan import ScanError
 
 logger = logging.getLogger(__name__)
 
 
-class ApiError(HTTPException):
-    def __init__(self, status_code: int, code: str, message: str) -> None:
-        super().__init__(status_code=status_code, detail=message)
-        self.code = code
+SCAN_ERROR_STATUSES = {
+    "SCAN_NOT_FOUND": 404,
+    "UNKNOWN_CASE": 422,
+    "INVALID_BUNDLE": 422,
+    "INVALID_MANIFEST": 422,
+    "MISSING_SNAPSHOT": 422,
+    "ANALYZER_UNAVAILABLE": 503,
+    "STORE_UNAVAILABLE": 503,
+    "CASE_PROVIDER_UNAVAILABLE": 503,
+    "ANALYSIS_TIMEOUT": 504,
+}
 
 
 def error_response(
@@ -25,10 +34,16 @@ def error_response(
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(ScanError)
+    async def handle_scan_error(_request: Request, exc: ScanError) -> JSONResponse:
+        return error_response(
+            SCAN_ERROR_STATUSES.get(exc.code, 500), ErrorResponse(code=exc.code, message=str(exc))
+        )
+
     @app.exception_handler(HTTPException)
     async def handle_http_error(_request: Request, exc: HTTPException) -> JSONResponse:
         error = ErrorResponse(
-            code=exc.code if isinstance(exc, ApiError) else f"HTTP_{exc.status_code}",
+            code=f"HTTP_{exc.status_code}",
             message=str(exc.detail),
         )
         return error_response(exc.status_code, error, exc.headers)
@@ -47,13 +62,14 @@ def register_error_handlers(app: FastAPI) -> None:
             ),
         )
 
-    @app.exception_handler(Exception)
-    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
-        logger.error(
-            "request_failed",
-            extra={"method": request.method, "status_code": 500},
-            exc_info=exc,
-        )
-        return error_response(
-            500, ErrorResponse(code="INTERNAL_ERROR", message="An unexpected error occurred.")
-        )
+    @app.middleware("http")
+    async def handle_unexpected_error(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        try:
+            return await call_next(request)
+        except Exception:
+            logger.error("request_failed", extra={"method": request.method, "status_code": 500})
+            return error_response(
+                500, ErrorResponse(code="INTERNAL_ERROR", message="An unexpected error occurred.")
+            )

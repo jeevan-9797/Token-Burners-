@@ -18,11 +18,11 @@
       "coverage": "partial",
       "reachability": "unknown",
       "factors": {
-        "C": 74,
-        "P": 35,
-        "R": 40,
-        "O": 10,
-        "E": 75
+        "C": 60,
+        "P": 0,
+        "R": 100,
+        "O": 0,
+        "E": 100
       },
       "score": 51,
       "decision": "WARN",

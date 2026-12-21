@@ -1,5 +1,6 @@
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,3 +11,6 @@ class Settings(BaseSettings):
 
     environment: Literal["development", "test", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    scan_mode: Literal["real", "fixture"] = "real"
+    analysis_timeout_seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
+    cors_origins: list[str] = Field(default_factory=list)

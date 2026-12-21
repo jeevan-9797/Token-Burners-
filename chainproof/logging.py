@@ -11,11 +11,22 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "event": record.getMessage(),
         }
-        for key in ("environment", "method", "status_code"):
+        for key in (
+            "environment",
+            "method",
+            "status_code",
+            "scan_mode",
+            "scan_id",
+            "stage",
+            "duration_ms",
+            "outcome",
+            "decision",
+            "synthetic",
+            "dependency_count",
+            "coverage",
+        ):
             if key in record.__dict__:
                 entry[key] = record.__dict__[key]
-        if record.exc_info:
-            entry["exception"] = self.formatException(record.exc_info)
         return json.dumps(entry)
 
 

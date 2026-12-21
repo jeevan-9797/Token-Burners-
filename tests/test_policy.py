@@ -22,7 +22,7 @@ def fixture_report(case_id: str):
     ("case_id", "capabilities", "contributions"),
     [
         ("clean", [], ("0", "0", "0", "0", "0")),
-        ("review", [], ("25.90", "8.75", "8.00", "1.00", "7.50")),
+        ("review", [], ("21", "0", "20", "0", "10")),
         ("hook", [Capability.NEW_HOOK], ("35", "5", "20", "0", "10")),
     ],
 )
