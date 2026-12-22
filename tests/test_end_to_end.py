@@ -167,7 +167,8 @@ def run(tmp_path_factory):
         reports = {case: json.loads(response.content) for case, response in scans.items()}
         scan_ids = {case: report["scan_id"] for case, report in reports.items()}
         before = saved_state(base, scan_ids)
-    with pytest.raises(URLError):
+    # Windows can reset a late connection while the terminated socket is being released.
+    with pytest.raises((URLError, ConnectionResetError)):
         call(base, "/health")
     with running_server(workspace) as base:
         after = saved_state(base, scan_ids)
