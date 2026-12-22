@@ -1,0 +1,53 @@
+{
+    "schema_version": "1.0",
+    "scan_id": "4484b9e5-3756-44a8-99aa-6f6d71178ab3",
+    "case_id": "hook",
+    "synthetic": true,
+    "decision": "BLOCK",
+    "dependencies": [
+        {
+            "dependency": {
+                "package_id": "npm:demo-lib",
+                "package": "demo-lib",
+                "ecosystem": "npm",
+                "install_path": "node_modules/demo-lib",
+                "change": "upgrade",
+                "old": "1.0.0",
+                "new": "1.0.1"
+            },
+            "coverage": "complete",
+            "reachability": "install",
+            "factors": {
+                "C": 100,
+                "P": 20,
+                "R": 100,
+                "O": 0,
+                "E": 100
+            },
+            "score": 70,
+            "decision": "BLOCK",
+            "reasons": [
+                "HIGH_SCORE",
+                "NEW_HOOK"
+            ],
+            "evidence": [
+                {
+                    "path": "metadata.json",
+                    "line": 3,
+                    "message": "repository change"
+                },
+                {
+                    "path": "package.json",
+                    "line": 5,
+                    "message": "new install hook",
+                    "lifecycle_hook": "install"
+                }
+            ],
+            "explanation": {
+                "summary": "This update adds an install step with a repository change (metadata.json:3; package.json:5 (install); e1, e2).",
+                "action": "Hold the update and review the evidence with a maintainer.",
+                "source": "template"
+            }
+        }
+    ]
+}

@@ -1,0 +1,38 @@
+{
+    "schema_version": "1.0",
+    "scan_id": "9c5dbe44-1777-4e63-85b7-79145bcf5380",
+    "case_id": "clean",
+    "synthetic": true,
+    "decision": "ALLOW",
+    "dependencies": [
+        {
+            "dependency": {
+                "package_id": "npm:demo-lib",
+                "package": "demo-lib",
+                "ecosystem": "npm",
+                "install_path": "node_modules/demo-lib",
+                "change": "upgrade",
+                "old": "1.0.0",
+                "new": "1.0.1"
+            },
+            "coverage": "complete",
+            "reachability": "none",
+            "factors": {
+                "C": 0,
+                "P": 0,
+                "R": 0,
+                "O": 0,
+                "E": 0
+            },
+            "score": 0,
+            "decision": "ALLOW",
+            "reasons": [],
+            "evidence": [],
+            "explanation": {
+                "summary": "No new capabilities or provenance changes were detected.",
+                "action": "Continue normal dependency review and monitoring.",
+                "source": "template"
+            }
+        }
+    ]
+}
