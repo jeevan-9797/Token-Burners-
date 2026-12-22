@@ -22,6 +22,7 @@ from chainproof.schemas.models import (
     NonEmpty,
     PackageId,
     ScanReport,
+    is_artifact_relative_path,
 )
 from chainproof.services.interfaces import (
     AnalysisMetadata,
@@ -249,7 +250,7 @@ class ScanService:
                 "ANALYZER_FAILED", "The analyzer could not complete dependency analysis."
             ) from None
         try:
-            data = raw.model_dump() if isinstance(raw, AnalyzerResult) else raw
+            data = raw.model_dump(warnings=False) if isinstance(raw, AnalyzerResult) else raw
             analysis = AnalyzerResult.model_validate(data)
         except ValidationError:
             raise ScanError(
@@ -257,5 +258,12 @@ class ScanService:
             ) from None
         if analysis.factors is None:
             raise ScanError("MISSING_RISK_FACTORS", "The analyzer did not supply risk factors.")
+        if any(
+            not is_artifact_relative_path(item.path)
+            or item.message != item.message.strip()
+            or not item.message.isprintable()
+            for item in analysis.evidence
+        ):
+            raise ScanError("INVALID_ANALYZER_RESULT", "The analyzer returned invalid evidence.")
         analysis.evidence.sort(key=lambda item: (item.path, item.line or 0, item.message))
         return analysis

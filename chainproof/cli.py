@@ -11,7 +11,9 @@ from chainproof.exports import report_files
 from chainproof.logging import configure_logging
 from chainproof.schemas.models import AnalyzerResult, CaseId, ContractModel, Decision, ScanReport
 from chainproof.services.development import fixture_service
-from chainproof.services.scan import ScanBundle, ScanError, ScanService
+from chainproof.services.local_cases import resolve_bundle_paths
+from chainproof.services.runtime import real_service
+from chainproof.services.scan import ScanBundle, ScanError
 
 
 class FixtureBundle(ContractModel):
@@ -49,12 +51,15 @@ def _scan(path: Path, output: Path) -> int:
     if isinstance(selection, FixtureBundle):
         service = fixture_service(settings.analysis_timeout_seconds)
     else:
-        service = ScanService(None, None, analysis_timeout=settings.analysis_timeout_seconds)
+        if settings.scan_mode != "real":
+            print("ANALYZER_UNAVAILABLE: A real bundle requires real scan mode.", file=sys.stderr)
+            return 2
+        service = real_service(settings)
     try:
         if isinstance(selection, FixtureBundle):
             report = service.scan_case(selection.fixture_case)
         else:
-            report = service.scan_bundle(selection)
+            report = service.scan_bundle(resolve_bundle_paths(selection, path))
         artifacts = report_files(report)
         output.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=output) as staging:
@@ -85,7 +90,7 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     generate = commands.add_parser("generate-contracts", help="Write API and JSON schemas")
     generate.add_argument("--output", type=Path, default=Path("contracts"))
-    scan = commands.add_parser("scan", help="Run a predefined synthetic scan bundle")
+    scan = commands.add_parser("scan", help="Run a local real or synthetic scan bundle")
     scan.add_argument("--bundle", type=Path, required=True)
     scan.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()

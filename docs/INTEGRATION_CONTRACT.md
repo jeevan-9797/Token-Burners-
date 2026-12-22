@@ -6,7 +6,35 @@ The canonical Pydantic models are in [chainproof/schemas/models.py](../chainproo
 
 FastAPI and the CLI use `ScanService`. Its `scan_bundle(bundle)` method validates a Python `ScanBundle`, compares manifests, resolves local directories by package ID, install path and exact version, invokes the analyzer, applies backend policy, and saves one report after successful processing. Stage logs carry an opaque scan ID and elapsed milliseconds.
 
-A bundle specifies `case_id`, `ecosystem`, `base_manifest` and `head_manifest` contents, `snapshots`, and an optional `app_root`. Each `SourceSnapshot` includes `package_id`, `install_path`, `version`, local directory `root`, and optional registry `metadata`. Use absolute paths to unpacked, readable snapshots provided by server-side code. The HTTP request supplies a case ID. Acquisition, extraction, and sandboxing of registry artifacts are outside this phase.
+The backend integrates Jyotir's analyzer at `4a46203153a8202762caf88221712e77ae1d2e93` and Kushmitha's SQLite implementation at `63b3aae07f6d0b306af9eb944df998b8b0c5dd64`. Python analysis uses the standard library AST. The npm analyzer uses Tree-sitter and the JavaScript grammar from the locked dependencies. Scan orchestration calls static analysis only. Explanation generation is outside the request and policy path.
+
+| Setting | Configuration |
+| --- | --- |
+| `CHAINPROOF_SCAN_MODE` | `real` or `fixture` |
+| `CHAINPROOF_ANALYZER` | `static` enables the teammate analyzer in real mode. The default is `disabled`. |
+| `CHAINPROOF_REPORT_STORE` | `sqlite` uses the configured database path. Set `disabled` to leave storage unconfigured. |
+| `CHAINPROOF_REPORT_DB_PATH` | File path for the SQLite database |
+| `CHAINPROOF_CASE_DIR` | Root of the server-side bundle catalog |
+| `CHAINPROOF_ANALYSIS_TIMEOUT_SECONDS` | Per-dependency deadline, default 10 seconds |
+| `CHAINPROOF_CORS_ORIGINS` | JSON array of allowed frontend origins |
+
+The local catalog loads `<case_dir>/<case_id>/bundle.json`. A bundle supplies manifest **contents** and local directories containing unpacked snapshots. Resolve relative snapshot paths and the optional `app_root` against the descriptor's directory. A local path must stay within the case directory after resolution. HTTP clients submit only a case ID. Python callers can use a custom case provider with prevalidated absolute paths.
+
+```json
+{
+  "case_id": "example",
+  "ecosystem": "pypi",
+  "base_manifest": "demo-lib==1.0.0\n",
+  "head_manifest": "demo-lib==1.0.1\n",
+  "snapshots": [
+    {"package_id": "pypi:demo-lib", "version": "1.0.0", "root": "base"},
+    {"package_id": "pypi:demo-lib", "version": "1.0.1", "root": "head"}
+  ],
+  "app_root": "app"
+}
+```
+
+For npm, add the exact lockfile `install_path` to each snapshot and use v3 lockfile contents for both manifests. Pass registry metadata as a snapshot's optional `metadata` object or provide `metadata.json` within the snapshot. The application tree supplies consumer imports and calls for reachability.
 
 ```python
 from chainproof.config import Settings
@@ -20,7 +48,7 @@ app = create_app(
 )
 ```
 
-`lookup_scan_bundle(case_id)` returns a validated `ScanBundle` or `None` for an unknown case. Inside fixture mode, `FixtureAnalyzer` reads controlled observations from the packaged demo snapshots. `InMemoryReportStore` keeps copies scoped to one process and loses them on restart. Every fixture response and export identifies its synthetic source. The CLI selects a fixture through an explicit `fixture_case` in `bundle.json`. A real bundle passed to the standalone CLI reports analyzer unavailability until real CLI adapters are wired.
+`lookup_scan_bundle(case_id)` returns a validated `ScanBundle` or `None` for an unknown case. Injected adapters take precedence over configuration in real mode. Inside fixture mode, `FixtureAnalyzer` reads predefined observations and `InMemoryReportStore` loses history on restart. The CLI selects a fixture through an explicit `fixture_case` in `bundle.json`. A real bundle requires the configured static analyzer and SQLite, just like a real HTTP scan.
 
 The analysis timeout applies per dependency. A timed-out synchronous analyzer may continue running in its worker until it returns. The service bounds this work to four analyzer workers per process and rejects new analysis when all workers are occupied. Real adapters should enforce their own I/O deadlines and use process isolation where hard cancellation is required. Bundle, analyzer, and storage failures return errors instead of successful partial reports. Partial manifest or analyzer coverage from a completed scan can still produce WARN or BLOCK.
 
@@ -49,7 +77,7 @@ analyze(pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata)
 
 `ArtifactPair` carries the dependency change and unpacked artifact root paths. Set `old_root` to `None` for additions. `ApplicationContext.root` is the application tree when available. `AnalysisMetadata.old` and `.new` carry the corresponding registry metadata mappings when available.
 
-Return coverage, reachability, capability identifiers, evidence, and `factors` as defined by the [analyzer schema](../contracts/analyzer.schema.json). The new field is optional for legacy payload validation. Phase 2 report construction requires all five factors. Use partial coverage for incomplete analysis and unknown reachability when the available inputs cannot establish it. Evidence uses artifact-relative file paths and one-based source lines, with a null line when the source location is unavailable. Jyotir owns the concrete adapter in `analyzer/`.
+Return coverage, reachability, capability identifiers, evidence, and `factors` as defined by the [analyzer schema](../contracts/analyzer.schema.json). The field remains optional for legacy payload validation. A completed scan requires all five factors. The backend rejects unsafe evidence paths and multiline diagnostic text before applying policy. Use partial coverage for incomplete analysis, including recognized unsupported executable formats such as TypeScript and native extensions. Evidence paths are artifact-relative and lines are one-based, with a null line when unavailable. Registry acquisition, extraction, and hard process isolation remain outside Phase 4.
 
 ## Scoring and policy
 
@@ -86,14 +114,14 @@ get(id: str) -> ScanReport | None
 list_recent(limit: int = 20) -> list[ScanReport]
 ```
 
-Use `scan_id` as the persistence key. Save the complete report atomically and replace the report for that ID on repeated writes. Return `None` for a missing ID. Return up to `limit` reports newest first by first save time, with scan ID as a stable tie-breaker. Kushmitha owns the concrete adapter, storage schema, and migrations in `store/`.
+Use `scan_id` as the persistence key. Atomically insert the complete report and reject duplicate IDs. This replaces the earlier upsert behavior. Return `None` for a missing ID and up to `limit` reports newest first, with scan ID as a stable tie-breaker. SQLite stores full report JSON and uses a separate connection per operation. Reopen the same file to retrieve existing reports after a restart. The report wire schema is unchanged.
 
 ## Team handoff
 
-| Owner | Phase 3 handoff |
+| Owner | Phase 4 handoff |
 | --- | --- |
-| Jeevan | Wire the real analyzer, store, and case provider through `create_app` and verify end-to-end real mode. |
-| Jyotir | Implement the synchronous analyzer protocol against `ArtifactPair` roots. Populate factors and structured capabilities, honor I/O deadlines, and return artifact-relative evidence paths. |
-| Tabitha | Run the locked checks and synthetic HTTP/CLI tests in CI. Upload artifacts for completed BLOCK scans, fail technical errors, and route WARN to human review. |
-| Hemachandra | Configure the frontend origin and bind the v1 routes. Render synthetic labels, handle WARN review and error bodies, and use the saved scan ID for exports. |
-| Kushmitha | Provide a thread-safe `ReportStore` implementation and inject it via `create_app`. Verify atomic writes, round-tripping, newest-first limits, and history across restarts. |
+| Jeevan | Maintain the real-mode wiring and local catalog contract. |
+| Jyotir | Review the new partial-coverage behavior for linked entries and unsupported source formats. Keep all factors and structured evidence in analyzer results. |
+| Tabitha | Run the locked checks and real integration suite in CI with a temporary SQLite file. Include Uvicorn restart coverage and preserve outputs for BLOCK scans. |
+| Hemachandra | Configure the frontend origin, submit registered case IDs, and display source mode from `synthetic`. Handle service errors separately from policy decisions. |
+| Kushmitha | Keep SQLite duplicate-ID rejection and atomic writes in future store changes. Use the configured durable database path for restart tests. |

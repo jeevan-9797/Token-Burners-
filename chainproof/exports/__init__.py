@@ -3,7 +3,7 @@
 import json
 from urllib.parse import quote
 
-from chainproof.schemas.models import Decision, Evidence, ScanReport
+from chainproof.schemas.models import Decision, Evidence, ScanReport, is_artifact_relative_path
 
 LEVEL = {Decision.WARN: "warning", Decision.BLOCK: "error"}
 RULE_ID = "CHAINPROOF_DEPENDENCY_RISK"
@@ -14,12 +14,7 @@ SARIF_SCHEMA = (
 
 def _sarif_location(evidence: Evidence) -> dict | None:
     path = evidence.path
-    if (
-        "\\" in path
-        or ":" in path
-        or any(not char.isprintable() for char in path)
-        or any(part in {"", ".", ".."} for part in path.split("/"))
-    ):
+    if not is_artifact_relative_path(path):
         return None
     physical: dict = {"artifactLocation": {"uri": quote(path, safe="/")}}
     if evidence.line is not None:

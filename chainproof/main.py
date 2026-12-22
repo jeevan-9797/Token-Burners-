@@ -11,7 +11,8 @@ from chainproof.errors import register_error_handlers
 from chainproof.logging import configure_logging
 from chainproof.services.development import fixture_service
 from chainproof.services.interfaces import Analyzer, ReportStore
-from chainproof.services.scan import CaseProvider, ScanService
+from chainproof.services.runtime import real_service
+from chainproof.services.scan import CaseProvider
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ def create_app(
             raise ValueError("Use real mode to inject scan adapters.")
         service = fixture_service(timeout)
     else:
-        service = ScanService(analyzer, store, cases=cases, analysis_timeout=timeout)
+        service = real_service(resolved_settings, analyzer=analyzer, store=store, cases=cases)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:

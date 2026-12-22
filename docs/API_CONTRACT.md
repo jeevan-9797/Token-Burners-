@@ -14,7 +14,9 @@ The local app exposes Swagger UI at `/docs` and the machine-readable API at `/op
 
 Send `Content-Type: application/json` and a body such as `{"case_id":"hook"}`. `case_id` starts with a lowercase letter and can contain up to 64 lowercase letters, digits, underscores, and hyphens. A completed ALLOW, WARN, or BLOCK scan returns 201. Save the returned opaque `scan_id` for retrieval and downloads. The list endpoint accepts `limit` from 1 to 100 and defaults to 20.
 
-Enable fixture mode via `CHAINPROOF_SCAN_MODE=fixture` to use `clean`, `review`, and `hook`. Display a synthetic badge whenever `synthetic` is true. Configure `CHAINPROOF_CORS_ORIGINS` with the frontend's exact origin, including scheme and port. History is per process in fixture mode. Real mode uses injected adapters and a server-side case provider.
+In configured real mode, post a case ID registered in the server-side catalog. The backend analyzes the prepared snapshots, persists the report in SQLite, and sets `synthetic: false`. The same scan IDs are available after restart when the server reuses the database. Duplicate scan IDs and failed transactions return `503 STORE_UNAVAILABLE`.
+
+Enable fixture mode via `CHAINPROOF_SCAN_MODE=fixture` to use `clean`, `review`, and `hook`. Display a synthetic badge whenever `synthetic` is true. History is per process in fixture mode. Configure `CHAINPROOF_CORS_ORIGINS` with the frontend's exact origin, including scheme and port.
 
 Error responses use `ErrorResponse`. Check HTTP status independently from the scan decision.
 
@@ -36,7 +38,7 @@ Error responses use `ErrorResponse`. Check HTTP status independently from the sc
 
 ## Report examples
 
-These are synthetic fixtures for local development and tests. Each fixture sets `synthetic` to `true`. Future live reports use `false`.
+These synthetic fixtures for local development and tests set `synthetic` to `true`. Real reports derive their findings and scores from the supplied snapshot pair.
 
 | Fixture | Dependency score and decision |
 | --- | --- |

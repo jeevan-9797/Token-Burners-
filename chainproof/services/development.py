@@ -73,6 +73,8 @@ class InMemoryReportStore:
 
     def save(self, report: ScanReport) -> None:
         with self._lock:
+            if report.scan_id in self._reports:
+                raise ValueError("The scan ID already exists.")
             self._reports[report.scan_id] = report.model_copy(deep=True)
 
     def get(self, id: str) -> ScanReport | None:

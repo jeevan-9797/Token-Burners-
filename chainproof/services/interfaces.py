@@ -37,7 +37,9 @@ class Analyzer(Protocol):
 
 
 class ReportStore(Protocol):
-    def save(self, report: ScanReport) -> None: ...
+    def save(self, report: ScanReport) -> None:
+        """Atomically insert a new report. Raise on a duplicate scan ID."""
+        ...
 
     def get(self, id: str) -> ScanReport | None: ...
 

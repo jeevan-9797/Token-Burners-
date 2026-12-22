@@ -9,6 +9,16 @@ CaseId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
 PackageId = Annotated[str, StringConstraints(pattern=r"^(?:npm|pypi):[^\s]+$")]
 
 
+def is_artifact_relative_path(value: str) -> bool:
+    return (
+        value == value.strip()
+        and "\\" not in value
+        and ":" not in value
+        and all(char.isprintable() for char in value)
+        and all(part not in {"", ".", ".."} for part in value.split("/"))
+    )
+
+
 class ContractModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
