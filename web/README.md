@@ -33,12 +33,14 @@ To use another backend, copy `.env.example` to `.env` and change `VITE_API_BASE_
 | `/` | New scan |
 | `/scans/:scanId` | Report |
 | `/history` | History |
+| `/benchmark` | Benchmark |
 
 ## Stable labels for tests
 
 - Buttons: `Run scan`, `Compare versions`, `Scan the corrected version`, `Retry`, `Cancel`, `Try a demo case`, `Back to scan options`
+- Standards buttons: `Details: <identifier>`
 - Evidence buttons: `Why it matters: <file>:<line>`
-- Links: `New scan`, `History`, `JSON`, `SARIF`, `PR comment`
+- Links: `New scan`, `History`, `Benchmark`, `See details`, `JSON`, `SARIF`, `PR comment`
 - Fields: `Ecosystem`, `Package name`, `Old version`, `New version`
 - Errors use `role="alert"`. Loading uses `role="status"`.
 
@@ -47,3 +49,5 @@ To use another backend, copy `.env.example` to `.env` and change `VITE_API_BASE_
 - Live scans need Docker; the demo cases do not.
 - The API has no path field. The chain comes from `lifecycle_hook` or the text after `via` in `Evidence.message`.
 - "Why it matters" text is fixed per finding type in `src/lib/presentation.ts`.
+- Benchmark numbers are a saved copy in `src/data/benchmark.json` from backend commit `b39f224`. The API does not serve them, so update the file if the benchmark changes.
+- Known-vulnerability results need `CHAINPROOF_ADVISORY_LOOKUP_ENABLED=true` in the backend `.env`, plus Docker and internet access.

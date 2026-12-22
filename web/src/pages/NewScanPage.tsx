@@ -115,6 +115,11 @@ export function NewScanPage() {
             <Icon name="alert" />
             {errorText(state.error)} No verdict was produced.
           </p>
+          {state.error.mappings.map((mapping) => (
+            <p key={mapping.identifier} className="notice-mapping">
+              Related standard: {mapping.framework}, {mapping.identifier} {mapping.title}
+            </p>
+          ))}
           <div className="actions">
             <button type="button" className="button primary" onClick={runRegistry}>
               Retry

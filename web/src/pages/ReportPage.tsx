@@ -4,6 +4,7 @@ import { ApiError, downloadUrl, getScan, runDemoScan } from "../api/client";
 import type { ScanReport } from "../api/types";
 import { DependencySection } from "../components/DependencySection";
 import { Icon } from "../components/Icon";
+import { AdvisoryNotice } from "../components/KnownVulnerabilities";
 import { Loading, ScanFailed } from "../components/ScanStates";
 import { isDemo, packageLine, sourceLabel } from "../lib/presentation";
 import { errorText } from "../lib/report";
@@ -91,7 +92,11 @@ function Report({ scanId }: { scanId: string }) {
           <code className="band-package">
             {single ? packageLine(single) : `${dependencies.length} dependency updates`}
           </code>
-          {single && <code className="band-score">{single.score}/100</code>}
+          {single && (
+            <span className="band-score">
+              Behavior risk <code>{single.score}/100</code>
+            </span>
+          )}
         </div>
       </div>
       {partial && (
@@ -102,6 +107,7 @@ function Report({ scanId }: { scanId: string }) {
           </p>
         </div>
       )}
+      <AdvisoryNotice report={report} />
       <main className="wrap page">
         <p className="source">
           <span className="source-tag">{sourceLabel(report)}</span>
@@ -137,7 +143,8 @@ function Report({ scanId }: { scanId: string }) {
           <a href={downloadUrl(scanId, "comment.md")}>PR comment</a>
         </section>
         <footer className="note">
-          Score ranks review priority. It is not the probability of malware.
+          Behavior risk (0–100) ranks review priority. It is not the probability of malware, and it is
+          not a CVSS score.
         </footer>
       </main>
     </>

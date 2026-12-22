@@ -1,0 +1,125 @@
+{
+  "schema_version": "1.0",
+  "scan_id": "176c52e9-2737-4d93-87f8-adf54df5d6fc",
+  "case_id": "hook",
+  "synthetic": false,
+  "decision": "BLOCK",
+  "dependencies": [
+    {
+      "dependency": {
+        "package_id": "npm:demo-lib",
+        "package": "demo-lib",
+        "ecosystem": "npm",
+        "install_path": "node_modules/demo-lib",
+        "change": "upgrade",
+        "old": "1.0.0",
+        "new": "1.0.1"
+      },
+      "coverage": "complete",
+      "reachability": "install",
+      "factors": {
+        "C": 100,
+        "P": 20,
+        "R": 100,
+        "O": 0,
+        "E": 100
+      },
+      "score": 70,
+      "decision": "BLOCK",
+      "reasons": [
+        "HIGH_SCORE",
+        "NEW_HOOK"
+      ],
+      "evidence": [
+        {
+          "path": "metadata.json",
+          "line": 3,
+          "message": "repository change"
+        },
+        {
+          "path": "package.json",
+          "line": 5,
+          "message": "new install hook",
+          "lifecycle_hook": "install"
+        }
+      ],
+      "explanation": {
+        "summary": "This update adds an install step with a repository change (metadata.json:3; package.json:5 (install); e1, e2).",
+        "action": "Hold the update and review the evidence with a maintainer.",
+        "source": "template"
+      },
+      "security_mappings": [
+        {
+          "framework": "OWASP Top 10:2025",
+          "identifier": "A03:2025",
+          "title": "Software Supply Chain Failures",
+          "status": "implemented",
+          "justification": "The update introduced behavior or changed comparable provenance.",
+          "reference_url": "https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/",
+          "evidence": [
+            {
+              "path": "package.json",
+              "line": 5,
+              "message": "new install hook",
+              "lifecycle_hook": "install"
+            },
+            {
+              "path": "metadata.json",
+              "line": 3,
+              "message": "repository change"
+            }
+          ],
+          "supporting_signals": [
+            "introduced_behavior",
+            "changed_provenance"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-07",
+          "title": "Risk assessment and tracking of changes",
+          "status": "partial",
+          "justification": "The dependency delta, review priority, and decision are recorded.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "dependency_delta",
+            "policy_decision"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-06",
+          "title": "Prioritize and communicate risk responses",
+          "status": "partial",
+          "justification": "The report communicates a review or hold action based on policy.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "policy_decision",
+            "template_action"
+          ]
+        },
+        {
+          "framework": "NIST SSDF 1.1",
+          "identifier": "PW.4.4",
+          "title": "Verify acquired third-party components against security requirements",
+          "status": "partial",
+          "justification": "Review uses static findings, digest checks, or advisory matches.",
+          "reference_url": "https://doi.org/10.6028/NIST.SP.800-218",
+          "evidence": [
+            {
+              "path": "package.json",
+              "line": 5,
+              "message": "new install hook",
+              "lifecycle_hook": "install"
+            }
+          ],
+          "supporting_signals": [
+            "introduced_behavior"
+          ]
+        }
+      ]
+    }
+  ]
+}

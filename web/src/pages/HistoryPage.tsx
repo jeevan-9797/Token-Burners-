@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { listScans, type ApiError } from "../api/client";
 import type { ScanReport } from "../api/types";
 import { Icon } from "../components/Icon";
+import { advisoryCount, countText } from "../lib/advisories";
 import { Loading } from "../components/ScanStates";
 import { ecosystemName, sourceLabel } from "../lib/presentation";
 import { errorText } from "../lib/report";
@@ -37,8 +38,13 @@ function Row({ scan }: { scan: ScanReport }) {
           <Icon name={scan.decision} />
           {scan.decision}
         </span>
+        {advisoryCount(scan) > 0 && (
+          <span className="history-advisories">
+            {countText(advisoryCount(scan))}
+          </span>
+        )}
       </td>
-      <td data-label="Score" className="score">
+      <td data-label="Behavior risk" className="score">
         <code>{only ? `${only.score}/100` : "–"}</code>
       </td>
     </tr>
@@ -96,7 +102,7 @@ export function HistoryPage() {
                 <th scope="col">Source</th>
                 <th scope="col">Verdict</th>
                 <th scope="col" className="score">
-                  Score
+                  Behavior risk
                 </th>
               </tr>
             </thead>

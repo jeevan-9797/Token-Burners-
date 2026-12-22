@@ -1,4 +1,4 @@
-import type { DemoCase, ErrorBody, RegistryScanRequest, ScanReport } from "./types";
+import type { DemoCase, ErrorBody, RegistryScanRequest, ScanReport, SecurityMapping } from "./types";
 
 const BASE = (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -13,6 +13,7 @@ export class ApiError extends Error {
     /** 0 when there was no usable HTTP response */
     readonly status: number,
     readonly details: ErrorBody["details"] = [],
+    readonly mappings: SecurityMapping[] = [],
   ) {
     super(message);
     this.name = "ApiError";
@@ -59,6 +60,7 @@ async function request(
         error?.message ?? "The server returned an unexpected error.",
         response.status,
         error?.details ?? [],
+        error?.security_mappings ?? [],
       );
     }
     return body;

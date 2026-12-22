@@ -30,11 +30,12 @@ export function headline(report: DependencyReport): string {
 
 export function changeTag({ message }: Evidence): "added" | "changed" | null {
   if (message.startsWith("new ")) return "added";
-  return /\bchanged?\b/.test(message) ? "changed" : null;
+  return /\b(?:changed?|modified)\b/.test(message) ? "changed" : null;
 }
 
 /** Fixed explanations of each finding type. They add no facts about the package. */
 const WHY: [RegExp, string][] = [
+  [/truncated/, "The package is too large to check fully, so some files were not read. Review it yourself."],
   [/unavailable/, "ChainProof could not check this, so it cannot rule out a change. Review it yourself."],
   [/hook/, "This script can run automatically while the package is installed, before your app imports it."],
   [/network/, "The new version can contact other systems. Check where it connects and what it sends."],
