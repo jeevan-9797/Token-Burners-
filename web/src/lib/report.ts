@@ -65,6 +65,7 @@ const ERRORS: Record<string, string> = {
   INVALID_PACKAGE_VERSION: "Enter an exact version, such as 7.0.0.",
   REGISTRY_BUSY: "Other scans are running. Try again shortly.",
   REGISTRY_RATE_LIMITED: "The package registry is limiting requests. Try again shortly.",
+  INTEGRITY_MISMATCH: "A downloaded file did not match its published checksum, so the scan was stopped.",
   SCAN_NOT_FOUND: "This scan was not found.",
 };
 

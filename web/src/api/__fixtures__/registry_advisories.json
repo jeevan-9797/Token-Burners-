@@ -1,0 +1,195 @@
+{
+  "schema_version": "1.0",
+  "scan_id": "3934f831-ea90-47de-aa0d-0e9de600b6a1",
+  "case_id": "registry",
+  "synthetic": false,
+  "decision": "WARN",
+  "dependencies": [
+    {
+      "dependency": {
+        "package_id": "npm:lodash",
+        "package": "lodash",
+        "ecosystem": "npm",
+        "install_path": "node_modules/lodash",
+        "change": "upgrade",
+        "old": "4.17.19",
+        "new": "4.17.20"
+      },
+      "coverage": "partial",
+      "reachability": "unknown",
+      "factors": {
+        "C": 0,
+        "P": 60,
+        "R": 0,
+        "O": 0,
+        "E": 100
+      },
+      "score": 25,
+      "decision": "WARN",
+      "reasons": [
+        "PARTIAL_COVERAGE"
+      ],
+      "evidence": [
+        {
+          "path": "fp/findLastKey.js",
+          "line": null,
+          "message": "base snapshot truncated at 500 javascript files"
+        },
+        {
+          "path": "fp/findLastKey.js",
+          "line": null,
+          "message": "snapshot truncated at 500 javascript files"
+        },
+        {
+          "path": "metadata.json",
+          "line": null,
+          "message": "maintainer change"
+        }
+      ],
+      "new_capabilities": [],
+      "artifacts": [
+        {
+          "ecosystem": "npm",
+          "package": "lodash",
+          "version": "4.17.19",
+          "sha256": "d36e4d3da7ef0b9d6a60d1a9ca49d0acfe2213041b0ad56373176922255e415f",
+          "integrity": "verified",
+          "verified_against": [
+            "registry"
+          ],
+          "source": "registry.npmjs.org"
+        },
+        {
+          "ecosystem": "npm",
+          "package": "lodash",
+          "version": "4.17.20",
+          "sha256": "d2aa8c6afc3c8591765785a37d1c5acae482a8eb3ab9729ed28922692454f2e2",
+          "integrity": "verified",
+          "verified_against": [
+            "registry"
+          ],
+          "source": "registry.npmjs.org"
+        }
+      ],
+      "severity": "warning",
+      "remediation": "Review evidence and coverage before approving the update.",
+      "explanation": {
+        "summary": "This update includes a maintainer change with no new code capabilities with partial analysis coverage (fp/findLastKey.js; metadata.json; e1, e2, e3).",
+        "action": "Review evidence and coverage before approving the update.",
+        "source": "template"
+      },
+      "security_mappings": [
+        {
+          "framework": "OWASP Top 10:2025",
+          "identifier": "A03:2025",
+          "title": "Software Supply Chain Failures",
+          "status": "implemented",
+          "justification": "The update introduced behavior or changed comparable provenance.",
+          "reference_url": "https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/",
+          "evidence": [
+            {
+              "path": "metadata.json",
+              "line": null,
+              "message": "maintainer change"
+            }
+          ],
+          "supporting_signals": [
+            "changed_provenance"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-07",
+          "title": "Risk assessment and tracking of changes",
+          "status": "partial",
+          "justification": "The dependency delta, review priority, and decision are recorded.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "dependency_delta",
+            "policy_decision"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-06",
+          "title": "Prioritize and communicate risk responses",
+          "status": "partial",
+          "justification": "The report communicates a review or hold action based on policy.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "policy_decision",
+            "template_action"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-09",
+          "title": "Software authenticity and integrity assessment",
+          "status": "partial",
+          "justification": "Artifact digests were verified against registry or lockfile data.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "verified_artifact_digest"
+          ]
+        },
+        {
+          "framework": "NIST SSDF 1.1",
+          "identifier": "PW.4.4",
+          "title": "Verify acquired third-party components against security requirements",
+          "status": "partial",
+          "justification": "Review uses static findings, digest checks, or advisory matches.",
+          "reference_url": "https://doi.org/10.6028/NIST.SP.800-218",
+          "evidence": [],
+          "supporting_signals": [
+            "verified_artifact_digest",
+            "exact_version_advisory_match"
+          ]
+        }
+      ],
+      "advisory_lookup": {
+        "source": "OSV",
+        "status": "complete",
+        "advisories": [
+          {
+            "advisory_id": "GHSA-fixture-1",
+            "cve_ids": [
+              "CVE-2025-12345"
+            ],
+            "ecosystem": "npm",
+            "package": "lodash",
+            "version": "4.17.20",
+            "reference_url": "https://osv.dev/vulnerability/GHSA-fixture-1",
+            "cvss": [
+              {
+                "version": "3.1",
+                "vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
+                "score": 7.2,
+                "score_source": "calculated_from_published_vector"
+              },
+              {
+                "version": "4.0",
+                "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+                "score": 8.6,
+                "score_source": "calculated_from_published_vector"
+              }
+            ]
+          },
+          {
+            "advisory_id": "GHSA-fixture-2",
+            "cve_ids": [],
+            "ecosystem": "npm",
+            "package": "lodash",
+            "version": "4.17.20",
+            "reference_url": "https://osv.dev/vulnerability/GHSA-fixture-2",
+            "cvss": []
+          }
+        ]
+      }
+    }
+  ],
+  "source_mode": "registry",
+  "coverage": "partial"
+}

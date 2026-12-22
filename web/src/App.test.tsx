@@ -6,6 +6,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import clean from "./api/__fixtures__/clean.json";
 import hook from "./api/__fixtures__/hook.json";
 import hookFixed from "./api/__fixtures__/hook_fixed.json";
+import hookPhase7 from "./api/__fixtures__/hook_phase7.json";
+import registryAdvisories from "./api/__fixtures__/registry_advisories.json";
 import registryNpm from "./api/__fixtures__/registry_is_number.json";
 import registryPypi from "./api/__fixtures__/registry_six.json";
 import review from "./api/__fixtures__/review.json";
@@ -37,7 +39,7 @@ test.each([
 ])("shows the %s verdict", async (decision, score, report) => {
   open("/scans/x", () => json(report));
   expect(await screen.findByText(decision)).toBeTruthy();
-  expect(screen.getByText(score)).toBeTruthy();
+  expect(screen.getAllByText(score).length).toBeGreaterThan(0);
   expect(screen.getByText("Demo data")).toBeTruthy();
 });
 
@@ -173,4 +175,75 @@ test("never implies integrity that the report does not state", async () => {
   open("/scans/x", () => json(hook));
   await screen.findByText("BLOCK");
   expect(screen.queryByText("Package file integrity")).toBeNull();
+});
+
+test("an ALLOW still warns about known vulnerabilities", async () => {
+  // Sample advisory data in the backend's format, not real vulnerabilities.
+  const report = structuredClone(registryAdvisories);
+  report.decision = "ALLOW";
+  report.dependencies[0].decision = "ALLOW";
+  open("/scans/x", () => json(report));
+  expect(await screen.findByText("ALLOW")).toBeTruthy();
+  expect(screen.getByText(/2 known vulnerabilities reported. ALLOW is only about what changed/)).toBeTruthy();
+  const section = within(screen.getByRole("region", { name: "Known vulnerabilities" }));
+  expect(section.getByText(/CVSS 3.1: 7.2\/10 High/)).toBeTruthy();
+  expect(section.getByText("No severity score is available.")).toBeTruthy();
+  expect(section.getByText(/does not change the verdict/)).toBeTruthy();
+  expect(screen.getAllByText(/some files were not read/)).toHaveLength(2);
+});
+
+test.each([
+  ["complete", /lists no known vulnerabilities/],
+  ["partial", /may be missing here/],
+  ["unavailable", /were not checked/],
+  [undefined, /were not checked for this scan/],
+])("explains an empty %s advisory lookup", async (status, text) => {
+  const report = structuredClone(registryAdvisories) as Record<string, any>;
+  if (status) report.dependencies[0].advisory_lookup = { source: "OSV", status, advisories: [] };
+  else delete report.dependencies[0].advisory_lookup;
+  open("/scans/x", () => json(report));
+  expect(await screen.findByText(text)).toBeTruthy();
+  expect(screen.queryByText("See details")).toBeNull();
+});
+
+test("shows standards with their status and never as compliance", async () => {
+  open("/scans/x", () => json(hookPhase7));
+  const section = within(await screen.findByRole("region", { name: "Security standards" }));
+  expect(section.getByText("NIST SSDF 1.1")).toBeTruthy();
+  expect(section.getByText("Implemented")).toBeTruthy();
+  expect(section.getAllByText("Partial support")).toHaveLength(3);
+  expect(section.getByText(/not a certification or a compliance/)).toBeTruthy();
+  await userEvent.click(section.getByRole("button", { name: "Details: A03:2025" }));
+  expect(section.getByText("package.json:5, metadata.json:3")).toBeTruthy();
+});
+
+test("links only https references", async () => {
+  const report = structuredClone(registryAdvisories);
+  report.dependencies[0].advisory_lookup.advisories[0].reference_url = "javascript:alert(1)";
+  open("/scans/x", () => json(report));
+  const id = await screen.findByText("GHSA-fixture-1");
+  expect(id.closest("a")!.hasAttribute("href")).toBe(false);
+});
+
+test("shows the related standard when a checksum does not match", async () => {
+  const mapping = {
+    ...hookPhase7.dependencies[0].security_mappings[0],
+    identifier: "A08:2025",
+    title: "Software or Data Integrity Failures",
+  };
+  open("/", () =>
+    json({ code: "INTEGRITY_MISMATCH", message: "x", details: [], security_mappings: [mapping] }, 502),
+  );
+  await userEvent.click(await button("Compare versions"));
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("did not match its published checksum");
+  expect(alert.textContent).toContain("A08:2025");
+});
+
+test("shows benchmark results with their limits and misses", async () => {
+  open("/benchmark", () => json([]));
+  expect(await screen.findByText("96.77%")).toBeTruthy();
+  expect(screen.getByText("90.91%")).toBeTruthy();
+  expect(screen.getByText(/not real-world malware accuracy/)).toBeTruthy();
+  expect(screen.getByText("pypi-build-script")).toBeTruthy();
 });

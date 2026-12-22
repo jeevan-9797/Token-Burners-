@@ -4,6 +4,8 @@ import { changeTag, headline, packageLine, whyItMatters } from "../lib/presentat
 import { actionText, evidenceChain, evidenceTitle, reasonText, scoreBreakdown } from "../lib/report";
 import { ArtifactIntegrity } from "./ArtifactIntegrity";
 import { Icon } from "./Icon";
+import { KnownVulnerabilities } from "./KnownVulnerabilities";
+import { SecurityStandards } from "./SecurityStandards";
 
 function EvidenceRow({ item }: { item: Evidence }) {
   const [open, setOpen] = useState(false);
@@ -109,7 +111,14 @@ export function DependencySection({
         )}
       </section>
 
-      <section className="ruled" aria-label="Score breakdown">
+      <section className="ruled" aria-label="Behavior risk score">
+        <h2 className="score-title">
+          Behavior risk score <code>{report.score}/100</code>
+        </h2>
+        <p className="muted score-help">
+          ChainProof's own score for what changed in this update. The score and policy rules decide
+          the verdict.
+        </p>
         <div className="bar" aria-hidden="true">
           {breakdown.map(({ key, points }) => (
             <span key={key} className={`segment-${key}`} style={{ width: `${points}%` }} />
@@ -143,7 +152,13 @@ export function DependencySection({
         </dl>
       </section>
 
+      {(fromRegistry || report.advisory_lookup) && <KnownVulnerabilities report={report} />}
+
       {(fromRegistry || report.artifacts) && <ArtifactIntegrity report={report} />}
+
+      {report.security_mappings && report.security_mappings.length > 0 && (
+        <SecurityStandards mappings={report.security_mappings} />
+      )}
     </article>
   );
 }

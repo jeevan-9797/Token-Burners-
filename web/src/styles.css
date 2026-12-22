@@ -116,6 +116,43 @@ h2.headline { font-size: 22px; line-height: 28px; }
 .artifact-facts .digest { width: 100%; }
 .artifact-missing { margin-top: 12px; }
 .artifact-note { margin-top: 12px; font-size: 12px; line-height: 16px; }
+.score-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; }
+.score-title code { font-size: 16px; }
+.score-help { margin-bottom: 12px; }
+.band-score { white-space: nowrap; }
+.notice-mapping { font-size: 14px; line-height: 20px; }
+
+/* Known vulnerabilities stay in ink: the verdict colours belong to the behavior result only. */
+.band-advisory { background: var(--ink); color: var(--paper); }
+.band-advisory .wrap { justify-content: space-between; padding-block: 10px; }
+.band-advisory a:hover { color: inherit; }
+.section-lead { margin-top: 4px; }
+.advisories, .standards { margin-top: 12px; border-block: 1px solid var(--rule); }
+.advisories > li, .standards > li { padding-block: 12px; }
+.advisories > li + li, .standards > li + li { border-top: 1px solid var(--rule); }
+.advisory-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.cvss { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; margin-top: 8px; }
+.cvss strong { font-weight: 600; }
+.cvss code { font-size: 12px; font-weight: 400; color: var(--ink-soft); }
+.advisory-state { margin-top: 12px; }
+.framework { margin-top: 16px; font-size: 14px; font-weight: 600; line-height: 20px; }
+.framework + .standards { margin-top: 4px; }
+.standard-row { display: grid; grid-template-columns: 90px 1fr 110px auto; align-items: center; gap: 4px 16px; }
+.standard-status { font-size: 12px; line-height: 16px; }
+.standard-details { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding: 12px 16px; background: var(--paper-low); }
+.history-advisories { display: block; margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--ink-soft); }
+
+.data-table { width: 100%; margin-top: 12px; border-collapse: collapse; border-block: 1px solid var(--rule); text-align: left; }
+.data-table th, .data-table td { padding: 8px 16px 8px 0; vertical-align: top; }
+.data-table tr + tr, .data-table tbody tr { border-top: 1px solid var(--rule); }
+.data-table thead th { font-size: 12px; line-height: 16px; color: var(--ink-soft); }
+.data-table tbody th { font-weight: 400; }
+.data-table .number { text-align: right; }
+.data-table td code { white-space: nowrap; }
+.note code { font-size: 12px; }
+.data-table .number:last-child { padding-right: 0; }
+.plain-list { margin-top: 8px; padding-left: 18px; list-style: disc; }
+.plain-list li + li { margin-top: 4px; }
 .exports { display: flex; flex-wrap: wrap; gap: 24px; }
 
 .button {
@@ -188,6 +225,13 @@ h2.headline { font-size: 22px; line-height: 28px; }
   .button, .nav a { min-height: 40px; }
   .nav a { display: inline-flex; align-items: center; }
   .button.small { min-height: 32px; }
+  .nav .wrap, .nav nav { gap: 14px; }
+  .standard-row { grid-template-columns: 1fr auto; }
+  .standard-title { grid-column: 1 / -1; grid-row: 2; }
+  .standard-status { grid-column: 1; grid-row: 3; }
+  .standard-row .button { grid-column: 2; grid-row: 3; }
+  .cvss { grid-template-columns: 1fr; }
+  .data-table th, .data-table td { padding-right: 10px; }
   .history, .history tbody { display: block; }
   .history thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .history tbody tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding-block: 12px; }

@@ -37,6 +37,42 @@ export interface Artifact {
   source: string;
 }
 
+export interface SecurityMapping {
+  framework: "OWASP Top 10:2025" | "NIST CSF 2.0" | "NIST SSDF 1.1";
+  identifier: string;
+  title: string;
+  status: "implemented" | "partial";
+  justification: string;
+  reference_url: string;
+  evidence?: Evidence[];
+  supporting_signals: string[];
+}
+
+/** Severity of a known vulnerability, 0 to 10. Unrelated to DependencyReport.score. */
+export interface CvssSeverity {
+  version: "2.0" | "3.0" | "3.1" | "4.0";
+  vector: string;
+  score: number;
+  score_source: "calculated_from_published_vector";
+}
+
+export interface VulnerabilityAdvisory {
+  advisory_id: string;
+  cve_ids: string[];
+  ecosystem: Ecosystem;
+  package: string;
+  version: string;
+  reference_url: string;
+  /** Empty when no usable severity was published */
+  cvss: CvssSeverity[];
+}
+
+export interface AdvisoryLookup {
+  source: "OSV";
+  status: "complete" | "partial" | "unavailable";
+  advisories: VulnerabilityAdvisory[];
+}
+
 export interface DependencyReport {
   dependency: DependencyChange;
   coverage: Coverage;
@@ -51,6 +87,9 @@ export interface DependencyReport {
   severity?: "note" | "warning" | "error";
   remediation?: string;
   explanation?: { summary: string; action: string; source: "template" };
+  security_mappings?: SecurityMapping[];
+  /** Omitted when the lookup was disabled or does not apply */
+  advisory_lookup?: AdvisoryLookup;
 }
 
 export interface ScanReport {
@@ -79,4 +118,5 @@ export interface ErrorBody {
   code: string;
   message: string;
   details: { location: (string | number)[]; message: string }[];
+  security_mappings?: SecurityMapping[];
 }
