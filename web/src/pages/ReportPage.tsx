@@ -98,7 +98,7 @@ function Report({ scanId }: { scanId: string }) {
         <div className="band band-notice">
           <p className="wrap with-icon warn-icon">
             <Icon name="alert" />
-            Partial coverage: some code could not be checked or traced.
+            Partial coverage: some checks could not be completed.
           </p>
         </div>
       )}
@@ -119,6 +119,7 @@ function Report({ scanId }: { scanId: string }) {
             key={`${item.dependency.package_id}:${item.dependency.install_path}`}
             report={item}
             showIdentity={!single}
+            fromRegistry={report.source_mode === "registry"}
           />
         ))}
 

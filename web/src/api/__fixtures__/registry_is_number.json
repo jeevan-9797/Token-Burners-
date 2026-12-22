@@ -1,0 +1,67 @@
+{
+    "schema_version": "1.0",
+    "scan_id": "42c6ae61-55e0-4396-9046-87cc70ff3116",
+    "case_id": "registry",
+    "synthetic": false,
+    "decision": "ALLOW",
+    "dependencies": [
+        {
+            "dependency": {
+                "package_id": "npm:is-number",
+                "package": "is-number",
+                "ecosystem": "npm",
+                "install_path": "node_modules/is-number",
+                "change": "upgrade",
+                "old": "6.0.0",
+                "new": "7.0.0"
+            },
+            "coverage": "complete",
+            "reachability": "none",
+            "factors": {
+                "C": 0,
+                "P": 0,
+                "R": 0,
+                "O": 0,
+                "E": 0
+            },
+            "score": 0,
+            "decision": "ALLOW",
+            "reasons": [],
+            "evidence": [],
+            "new_capabilities": [],
+            "artifacts": [
+                {
+                    "ecosystem": "npm",
+                    "package": "is-number",
+                    "version": "6.0.0",
+                    "sha256": "62589f25115042c4d34863bc8e6ab4790a8920b811949c30e0ebc5733aca66cb",
+                    "integrity": "verified",
+                    "verified_against": [
+                        "registry"
+                    ],
+                    "source": "registry.npmjs.org"
+                },
+                {
+                    "ecosystem": "npm",
+                    "package": "is-number",
+                    "version": "7.0.0",
+                    "sha256": "7b75c1057198cf97696909a9bee176c9c5e9bcb5b03bf3ecef2f484defadd51e",
+                    "integrity": "verified",
+                    "verified_against": [
+                        "registry"
+                    ],
+                    "source": "registry.npmjs.org"
+                }
+            ],
+            "severity": "note",
+            "remediation": "Continue normal dependency review and monitoring.",
+            "explanation": {
+                "summary": "No new capabilities or provenance changes were detected.",
+                "action": "Continue normal dependency review and monitoring.",
+                "source": "template"
+            }
+        }
+    ],
+    "source_mode": "registry",
+    "coverage": "complete"
+}

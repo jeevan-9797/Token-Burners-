@@ -35,6 +35,7 @@ export function changeTag({ message }: Evidence): "added" | "changed" | null {
 
 /** Fixed explanations of each finding type. They add no facts about the package. */
 const WHY: [RegExp, string][] = [
+  [/unavailable/, "ChainProof could not check this, so it cannot rule out a change. Review it yourself."],
   [/hook/, "This script can run automatically while the package is installed, before your app imports it."],
   [/network/, "The new version can contact other systems. Check where it connects and what it sends."],
   [/credential/, "The new version can read files that may hold passwords, tokens or keys."],

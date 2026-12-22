@@ -53,6 +53,7 @@ h2.headline { font-size: 22px; line-height: 28px; }
 .with-icon { display: flex; align-items: flex-start; gap: 8px; }
 .error-icon .icon { color: var(--block); }
 .warn-icon .icon { color: var(--warn); }
+.ok-icon .icon { color: var(--allow); }
 
 .nav { border-bottom: 1px solid var(--rule); }
 .nav .wrap { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-block: 8px; }
@@ -105,6 +106,16 @@ h2.headline { font-size: 22px; line-height: 28px; }
 .swatch { width: 10px; height: 10px; }
 .facts { display: flex; flex-wrap: wrap; gap: 8px 32px; margin-top: 16px; }
 .facts dt { font-size: 12px; line-height: 16px; color: var(--ink-soft); }
+.artifacts { margin-top: 12px; border-block: 1px solid var(--rule); }
+.artifacts li { padding-block: 12px; }
+.artifacts li + li { border-top: 1px solid var(--rule); }
+.artifact-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.artifact-head .with-icon { margin-left: auto; gap: 4px; font-weight: 600; }
+.artifact-facts { display: flex; flex-wrap: wrap; gap: 8px 32px; margin-top: 8px; }
+.artifact-facts dt { font-size: 12px; line-height: 16px; color: var(--ink-soft); }
+.artifact-facts .digest { width: 100%; }
+.artifact-missing { margin-top: 12px; }
+.artifact-note { margin-top: 12px; font-size: 12px; line-height: 16px; }
 .exports { display: flex; flex-wrap: wrap; gap: 24px; }
 
 .button {

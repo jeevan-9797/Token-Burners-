@@ -40,6 +40,11 @@ const REASONS: Record<string, string> = {
   HIGH_SCORE: "High review priority score",
   REVIEW_SCORE: "Score is in the review range",
   NEW_HOOK: "New or changed install hook",
+  MODIFIED_HOOK: "Changed install hook",
+  NEW_NETWORK_ACCESS: "New network access",
+  NEW_ENVIRONMENT_ACCESS: "New environment variable access",
+  PARTIAL_COVERAGE: "Some checks could not be completed",
+  TECHNICAL_FAILURE: "A technical failure affected the analysis",
   NEW_CREDENTIAL_PATH_ACCESS: "New access to credential files",
   NEW_NETWORK_AND_ENVIRONMENT_ACCESS: "New network and environment access together",
 };
