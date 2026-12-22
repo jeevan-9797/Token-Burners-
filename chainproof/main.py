@@ -12,6 +12,7 @@ from chainproof.logging import configure_logging
 from chainproof.services.development import fixture_service
 from chainproof.services.interfaces import Analyzer, ReportStore
 from chainproof.services.scan import CaseProvider, ScanService
+from chainproof.services.sqlite_store import SQLiteReportStore
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,8 @@ def create_app(
             raise ValueError("Use real mode to inject scan adapters.")
         service = fixture_service(timeout)
     else:
+        if store is None and resolved_settings.report_db_path is not None:
+            store = SQLiteReportStore(resolved_settings.report_db_path)
         service = ScanService(analyzer, store, cases=cases, analysis_timeout=timeout)
 
     @asynccontextmanager

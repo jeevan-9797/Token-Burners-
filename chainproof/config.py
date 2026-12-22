@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field
@@ -14,3 +15,4 @@ class Settings(BaseSettings):
     scan_mode: Literal["real", "fixture"] = "real"
     analysis_timeout_seconds: float = Field(default=10, gt=0, allow_inf_nan=False)
     cors_origins: list[str] = Field(default_factory=list)
+    report_db_path: Path | None = None
