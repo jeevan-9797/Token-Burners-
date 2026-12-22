@@ -80,6 +80,7 @@ def _analyze_npm_detailed(
         old_js=old_js,
         new_js=new_js,
         dev_only=dev_only,
+        registry_only=metadata.registry_only,
     )
 
 
@@ -139,6 +140,7 @@ def _analyze_pypi_detailed(
         old_js=old_py.parse_result,
         new_js=new_py.parse_result,
         dev_only=dev_only,
+        registry_only=metadata.registry_only,
     )
 
 

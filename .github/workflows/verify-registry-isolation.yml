@@ -1,0 +1,43 @@
+name: Verify registry isolation
+
+on:
+  push:
+    branches:
+      - 'codex/registry-isolation-verify-*'
+
+permissions:
+  contents: read
+
+jobs:
+  registry-isolation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CHAINPROOF_REGISTRY_WORKER_IMAGE: chainproof-analyzer:local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.7"
+      - name: Install locked dependencies
+        run: |
+          uv python install 3.11
+          uv sync --locked --python 3.11
+      - name: Run offline checks
+        run: |
+          uv run --locked pytest
+          uv run --locked ruff check .
+          uv run --locked ruff format --check .
+      - name: Inspect Docker and build worker
+        run: |
+          docker version
+          docker info
+          docker build -f Dockerfile.analyzer -t "$CHAINPROOF_REGISTRY_WORKER_IMAGE" .
+      - name: Verify isolation and live comparisons
+        run: uv run --locked python scripts/verify_registry_isolation.py --out out/release-verification
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chainproof-registry-verification
+          path: out/release-verification/
+          if-no-files-found: ignore

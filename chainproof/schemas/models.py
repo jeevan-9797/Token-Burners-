@@ -7,6 +7,9 @@ NonEmpty = Annotated[str, StringConstraints(min_length=1)]
 Score = Annotated[int, Field(strict=True, ge=0, le=100)]
 CaseId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
 PackageId = Annotated[str, StringConstraints(pattern=r"^(?:npm|pypi):[^\s]+$")]
+NpmLifecycleHook = Literal[
+    "preinstall", "install", "postinstall", "prepare", "prepublish", "prepublishOnly"
+]
 
 
 def is_artifact_relative_path(value: str) -> bool:
@@ -89,6 +92,11 @@ class Evidence(ContractModel):
         description="One-based source line, or null when unavailable."
     )
     message: NonEmpty
+    lifecycle_hook: NpmLifecycleHook | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="The detected npm lifecycle script when this evidence describes a hook.",
+    )
 
 
 class RiskFactors(ContractModel):
@@ -100,6 +108,21 @@ class RiskFactors(ContractModel):
 
 
 class AnalyzerResult(ContractModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "if": {
+                "properties": {"reachability": {"const": "unknown"}},
+                "required": ["reachability"],
+            },
+            "then": {
+                "properties": {
+                    "coverage": {"const": "partial"},
+                    "factors": {"properties": {"R": {"const": 0}}},
+                }
+            },
+        }
+    )
+
     coverage: Coverage
     reachability: Reachability
     new_capabilities: list[NonEmpty]
@@ -107,6 +130,15 @@ class AnalyzerResult(ContractModel):
     factors: RiskFactors | None = Field(
         default=None, description="Analyzer-supplied factors required for policy evaluation."
     )
+
+    @model_validator(mode="after")
+    def validate_unknown_reachability(self) -> "AnalyzerResult":
+        if self.reachability == Reachability.UNKNOWN:
+            if self.coverage != Coverage.PARTIAL:
+                raise ValueError("coverage must be partial when reachability is unknown")
+            if self.factors is not None and self.factors.R != 0:
+                raise ValueError("R must be 0 when reachability is unknown")
+        return self
 
 
 class ArtifactRecord(ContractModel):

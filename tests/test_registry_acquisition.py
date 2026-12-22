@@ -97,7 +97,12 @@ def npm_metadata(name, version, url, content):
 
 def pypi_metadata(name, version, url, content):
     return {
-        "info": {"name": name, "version": version, "maintainer": "example"},
+        "info": {
+            "name": name,
+            "version": version,
+            "maintainer": "example",
+            "project_urls": {"Source": "https://example.invalid/project"},
+        },
         "urls": [
             {
                 "filename": f"{name.replace('-', '_')}-{version}-py3-none-any.whl",

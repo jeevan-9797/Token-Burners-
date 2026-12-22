@@ -15,8 +15,8 @@
         "old": "1.0.0",
         "new": "1.0.1"
       },
-      "coverage": "partial",
-      "reachability": "unknown",
+      "coverage": "complete",
+      "reachability": "call",
       "factors": {
         "C": 60,
         "P": 0,
@@ -27,14 +27,13 @@
       "score": 51,
       "decision": "WARN",
       "reasons": [
-        "REVIEW_SCORE",
-        "PARTIAL_COVERAGE"
+        "REVIEW_SCORE"
       ],
       "evidence": [
         {
-          "path": "metadata.json",
-          "line": 3,
-          "message": "repository change"
+          "path": "demo_lib/client.py",
+          "line": 5,
+          "message": "new network call via app/main.py -> demo_lib.fetch -> urllib.request.urlopen"
         }
       ]
     }

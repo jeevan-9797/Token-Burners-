@@ -272,6 +272,27 @@
     "Evidence": {
       "additionalProperties": false,
       "properties": {
+        "lifecycle_hook": {
+          "anyOf": [
+            {
+              "enum": [
+                "preinstall",
+                "install",
+                "postinstall",
+                "prepare",
+                "prepublish",
+                "prepublishOnly"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The detected npm lifecycle script when this evidence describes a hook.",
+          "title": "Lifecycle Hook"
+        },
         "line": {
           "anyOf": [
             {

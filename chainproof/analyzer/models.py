@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator
 
 from chainproof.policy import Capability
 from chainproof.schemas.models import (
@@ -17,6 +17,7 @@ from chainproof.schemas.models import (
     Ecosystem,
     Evidence,
     NonEmpty,
+    NpmLifecycleHook,
     PackageId,
     Reachability,
     RiskFactors,
@@ -85,6 +86,7 @@ class EvidenceObservation:
     path: tuple[str, ...]
     delta: Literal["added", "changed", "removed"]
     message: str
+    lifecycle_hook: NpmLifecycleHook | None = None
 
     def __post_init__(self) -> None:
         if not self.id or not self.kind:
@@ -98,7 +100,9 @@ class EvidenceObservation:
 
     def to_evidence_item(self) -> EvidenceItem:
         """Convert this internal observation into a schema-strict wire EvidenceItem."""
-        return EvidenceItem(path=self.file, line=self.line, message=self.message)
+        return EvidenceItem(
+            path=self.file, line=self.line, message=self.message, lifecycle_hook=self.lifecycle_hook
+        )
 
 
 class Factors(RiskFactors):
@@ -147,12 +151,6 @@ class AnalyzerResult(SchemaAnalyzerResult):
     factors: Factors = Field(
         description="Analyzer-supplied factors required for policy evaluation."
     )
-
-    @model_validator(mode="after")
-    def _validate_unknown_coverage(self) -> "AnalyzerResult":
-        if self.reachability == Reachability.UNKNOWN and self.coverage != Coverage.PARTIAL:
-            raise ValueError("coverage must be 'partial' when reachability is 'unknown'")
-        return self
 
 
 @dataclass(frozen=True)

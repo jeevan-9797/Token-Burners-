@@ -81,6 +81,10 @@ analyze(pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata)
 
 Return coverage, reachability, capability identifiers, evidence, and `factors` as defined by the [analyzer schema](../contracts/analyzer.schema.json). The field remains optional for legacy payload validation. A completed scan requires all five factors. The backend rejects unsafe evidence paths and multiline diagnostic text before applying policy. Use partial coverage for incomplete analysis, including recognized unsupported executable formats such as TypeScript and native extensions. Evidence paths are artifact-relative and lines are one-based, with a null line when unavailable. Registry provenance evidence can have a null line because the source is registry metadata rather than a file in the archive.
 
+Truncated package snapshots produce partial coverage and diagnostic evidence. The analyzer preserves a verified call or install path when other evidence is incomplete. An unestablished path for a detected source capability uses unknown reachability, partial coverage, and `R=0`. The review fixture is backed by a package source change and consumer call in the packaged demo snapshots.
+
+Npm hook evidence identifies the actual lifecycle script through `lifecycle_hook`, SARIF location properties, and the Markdown hook summary. Policy continues to use `NEW_HOOK` and `MODIFIED_HOOK`. Registry provenance fields are compared only when available on both sides of an update. Missing repository or maintainer data produces partial coverage and a diagnostic without adding a provenance anomaly for the gap.
+
 ## Scoring and policy
 
 `evaluate_risk(factors, capabilities=..., coverage=..., technical_failure=...)` returns the original integer factors, exact decimal weighted contributions, rounded score, ordered reason codes, and final decision. The backend sums the contributions and applies round-half-up to the total.

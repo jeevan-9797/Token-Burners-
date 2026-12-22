@@ -15,7 +15,8 @@
     {
       "path": "package.json",
       "line": 5,
-      "message": "new install hook"
+      "message": "new install hook",
+      "lifecycle_hook": "install"
     },
     {
       "path": "metadata.json",

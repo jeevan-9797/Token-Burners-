@@ -40,9 +40,10 @@ def test_hook_example_serialization_and_contract_alignment():
         kind="hook",
         file="package.json",
         line=5,
-        path=("package.json", "postinstall"),
+        path=("package.json", "scripts", "install"),
         delta="added",
         message="new install hook",
+        lifecycle_hook="install",
     ).to_evidence_item()
     e2 = EvidenceObservation(
         id="e2",
@@ -70,7 +71,12 @@ def test_hook_example_serialization_and_contract_alignment():
         "new_capabilities": ["NEW_HOOK"],
         "factors": {"C": 100, "P": 20, "R": 100, "O": 0, "E": 100},
         "evidence": [
-            {"path": "package.json", "line": 5, "message": "new install hook"},
+            {
+                "path": "package.json",
+                "line": 5,
+                "message": "new install hook",
+                "lifecycle_hook": "install",
+            },
             {"path": "metadata.json", "line": 3, "message": "repository change"},
         ],
     }

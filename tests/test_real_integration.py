@@ -33,7 +33,7 @@ EXPECTED = {
         70,
         "install",
         [100, 20, 100, 0, 100],
-        [("metadata.json", 3, "repository change"), ("package.json", 5, "new install hook")],
+        [("metadata.json", 3, "repository change"), ("package.json", 5, "new postinstall hook")],
     ),
 }
 

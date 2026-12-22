@@ -40,7 +40,7 @@ Registry-specific errors use the same envelope.
 | 503 | `REGISTRY_DISABLED`, `DOCKER_UNAVAILABLE`, `STORE_UNAVAILABLE` |
 | 504 | `REGISTRY_TIMEOUT`, `ANALYSIS_TIMEOUT` |
 
-An ALLOW, WARN, or BLOCK decision is issued only for a completed report. A technical error has no successful report or policy decision. Without consumer source the analyzer uses the available install and source facts, with unknown reachability and partial coverage when it cannot establish a path.
+An ALLOW, WARN, or BLOCK decision is issued only for a completed report. Technical errors use the error envelope and leave scan history unchanged. A detected lifecycle script has install reachability. When a new source capability lacks a traceable consumer path, reachability is `unknown`, coverage is `partial`, and `R=0`. A verified direct call can produce `call` with `R=100`.
 
 ## Shared errors
 
@@ -84,4 +84,6 @@ The [report schema](../contracts/report.schema.json) covers the complete report 
 
 Risk factors `C`, `P`, `R`, `O`, `E` and the dependency score are integers from 0 to 100. The factors represent dangerous capability, provenance anomaly, reachability, obfuscation, and exposure. Phase 2 changes the meaning of `E` from evidence confidence to exposure. The report wire keys and types are unchanged.
 
-The review fixture uses the agreed factors `C=60, P=0, R=100, O=0, E=100`. The formula yields exactly `51 WARN`. The [integration contract](INTEGRATION_CONTRACT.md) lists weights, thresholds, and reason codes.
+The review fixture mirrors the packaged PyPI snapshot and consumer call to `urllib.request.urlopen`. It has complete coverage and call reachability. Its factors are `C=60, P=0, R=100, O=0, E=100` and yield exactly `51 WARN`.
+
+Evidence can include an optional `lifecycle_hook` value such as `install`, `preinstall`, or `postinstall`. This identifies the detected script name without disclosing its command. Legacy evidence can omit this field. [Integration contract](INTEGRATION_CONTRACT.md)

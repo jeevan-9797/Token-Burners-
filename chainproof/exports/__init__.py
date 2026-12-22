@@ -19,7 +19,10 @@ def _sarif_location(evidence: Evidence) -> dict | None:
     physical: dict = {"artifactLocation": {"uri": quote(path, safe="/")}}
     if evidence.line is not None:
         physical["region"] = {"startLine": evidence.line}
-    return {"physicalLocation": physical}
+    location = {"physicalLocation": physical}
+    if evidence.lifecycle_hook is not None:
+        location["properties"] = {"lifecycleHook": evidence.lifecycle_hook}
+    return location
 
 
 def sarif_report(report: ScanReport) -> dict:
@@ -126,6 +129,9 @@ def markdown_comment(report: ScanReport) -> str:
         )
         if dependency.reasons:
             lines.append("  Reasons: " + ", ".join(map(_markdown_text, dependency.reasons)))
+        hooks = sorted({item.lifecycle_hook for item in dependency.evidence if item.lifecycle_hook})
+        if hooks:
+            lines.append("  Lifecycle hooks: " + ", ".join(map(_markdown_text, hooks)) + ".")
         if report.source_mode == "registry":
             lines.append(
                 f"  Severity: {dependency.severity}. Coverage: {dependency.coverage.value}. "

@@ -1,7 +1,7 @@
 {
-  "coverage": "partial",
-  "reachability": "unknown",
-  "new_capabilities": [],
+  "coverage": "complete",
+  "reachability": "call",
+  "new_capabilities": ["NEW_NETWORK_ACCESS"],
   "factors": {
     "C": 60,
     "P": 0,
@@ -11,9 +11,9 @@
   },
   "evidence": [
     {
-      "path": "metadata.json",
-      "line": 3,
-      "message": "repository change"
+      "path": "demo_lib/client.py",
+      "line": 5,
+      "message": "new network call via app/main.py -> demo_lib.fetch -> urllib.request.urlopen"
     }
   ]
 }

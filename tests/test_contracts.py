@@ -45,7 +45,12 @@ def test_hook_exact_values():
     assert dependency["factors"] == {"C": 100, "P": 20, "R": 100, "O": 0, "E": 100}
     assert dependency["reasons"] == ["HIGH_SCORE", "NEW_HOOK"]
     assert dependency["evidence"] == [
-        {"path": "package.json", "line": 5, "message": "new install hook"},
+        {
+            "path": "package.json",
+            "line": 5,
+            "message": "new install hook",
+            "lifecycle_hook": "install",
+        },
         {"path": "metadata.json", "line": 3, "message": "repository change"},
     ]
 

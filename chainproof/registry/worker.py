@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from chainproof.analyzer import ChainProofAnalyzer
-from chainproof.schemas.models import Coverage, DependencyChange
+from chainproof.schemas.models import DependencyChange
 from chainproof.services.interfaces import AnalysisMetadata, ApplicationContext, ArtifactPair
 
 ROOT = Path("/inputs")
@@ -25,9 +25,6 @@ def analyze_inputs(data: bytes, root: Path = ROOT) -> str:
     result = ChainProofAnalyzer().analyze(
         ArtifactPair(dependency, old_root, root / "new"), app, metadata
     )
-    sides = (metadata.old, metadata.new) if old_root is not None else (metadata.new,)
-    if any(not side or not any(side.values()) for side in sides):
-        result.coverage = Coverage.PARTIAL
     # Keep evidence categories and file/line locations. Consumer symbol traces can be private.
     for item in result.evidence:
         item.message = item.message.partition(" via ")[0]

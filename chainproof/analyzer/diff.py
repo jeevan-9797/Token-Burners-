@@ -148,7 +148,11 @@ def diff_metadata(
         return []
 
     diffs: list[MetadataDiff] = []
-    if old_meta.maintainers != new_meta.maintainers:
+    if (
+        old_meta.maintainers is not None
+        and new_meta.maintainers is not None
+        and old_meta.maintainers != new_meta.maintainers
+    ):
         diffs.append(
             MetadataDiff(
                 kind="maintainer_change",
@@ -157,7 +161,11 @@ def diff_metadata(
                 message="maintainer change",
             )
         )
-    if old_meta.repository != new_meta.repository:
+    if (
+        old_meta.repository is not None
+        and new_meta.repository is not None
+        and old_meta.repository != new_meta.repository
+    ):
         diffs.append(
             MetadataDiff(
                 kind="repo_change",

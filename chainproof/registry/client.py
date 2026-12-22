@@ -7,6 +7,7 @@ import hmac
 import io
 import json
 import re
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
@@ -17,7 +18,7 @@ from semver import Version as SemVer
 
 from chainproof.registry.http import RegistryHTTP, approved_url
 from chainproof.schemas.models import ArtifactRecord, Ecosystem
-from chainproof.services.scan import ScanError
+from chainproof.services.scan import ScanError, scan_stage
 
 NPM_HOSTS = frozenset({"registry.npmjs.org"})
 PYPI_HOSTS = frozenset({"pypi.org"})
@@ -208,7 +209,12 @@ class RegistryClient:
         return Release(Ecosystem.PYPI, name, version, artifact, digest, provenance)
 
     def acquire(
-        self, release: Release, path: Path, lock_integrity: str | None = None
+        self,
+        release: Release,
+        path: Path,
+        lock_integrity: str | None = None,
+        *,
+        scan_id: str | None = None,
     ) -> ArtifactRecord:
         checks = {"registry": release.digest} if release.digest else {}
         if lock_integrity is not None:
@@ -221,7 +227,8 @@ class RegistryClient:
         download = path.open("x+b")
         try:
             with download as file:
-                host = self.http.get(release.url, hosts, file, self.max_bytes)
+                with scan_stage(scan_id, "registry_download") if scan_id else nullcontext():
+                    host = self.http.get(release.url, hosts, file, self.max_bytes)
                 file.seek(0)
                 for chunk in iter(lambda: file.read(65536), b""):
                     for hasher in digests.values():

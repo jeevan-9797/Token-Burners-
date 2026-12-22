@@ -105,7 +105,7 @@ def test_reproduces_hook_case_and_policy_block(tmp_path: Path):
     assert res.factors.model_dump() == {"C": 100, "P": 20, "R": 100, "O": 0, "E": 100}
     assert Capability.NEW_HOOK in res.new_capabilities
     assert [(e.path, e.line, e.message) for e in res.evidence] == [
-        ("package.json", 5, "new install hook"),
+        ("package.json", 5, "new postinstall hook"),
         ("metadata.json", 3, "repository change"),
     ]
     _assert_no_leaks(res.model_dump_json(), ["bootstrap.js", "topsecret", str(tmp_path)])
@@ -267,7 +267,7 @@ def test_modified_lifecycle_hook_flags_without_leaking_command(tmp_path: Path):
     assert res.reachability == Reachability.INSTALL
     assert Capability.MODIFIED_HOOK in res.new_capabilities
     assert [(e.path, e.line, e.message) for e in res.evidence] == [
-        ("package.json", 5, "modified install hook")
+        ("package.json", 5, "modified postinstall hook")
     ]
     _assert_no_leaks(res.model_dump_json(), ["curl", "s3cr3t", "evil.example", "echo clean"])
 

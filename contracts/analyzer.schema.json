@@ -11,6 +11,27 @@
     "Evidence": {
       "additionalProperties": false,
       "properties": {
+        "lifecycle_hook": {
+          "anyOf": [
+            {
+              "enum": [
+                "preinstall",
+                "install",
+                "postinstall",
+                "prepare",
+                "prepublish",
+                "prepublishOnly"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The detected npm lifecycle script when this evidence describes a hook.",
+          "title": "Lifecycle Hook"
+        },
         "line": {
           "anyOf": [
             {
@@ -105,6 +126,16 @@
     }
   },
   "additionalProperties": false,
+  "if": {
+    "properties": {
+      "reachability": {
+        "const": "unknown"
+      }
+    },
+    "required": [
+      "reachability"
+    ]
+  },
   "properties": {
     "coverage": {
       "$ref": "#/$defs/Coverage"
@@ -146,6 +177,20 @@
     "new_capabilities",
     "evidence"
   ],
+  "then": {
+    "properties": {
+      "coverage": {
+        "const": "partial"
+      },
+      "factors": {
+        "properties": {
+          "R": {
+            "const": 0
+          }
+        }
+      }
+    }
+  },
   "title": "AnalyzerResult",
   "type": "object"
 }

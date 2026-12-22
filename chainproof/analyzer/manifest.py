@@ -8,20 +8,13 @@ from bisect import bisect_right
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from packaging.requirements import InvalidRequirement, Requirement
 
-from chainproof.schemas.models import Ecosystem
+from chainproof.schemas.models import Ecosystem, NpmLifecycleHook
 
-LIFECYCLE_HOOKS: tuple[str, ...] = (
-    "preinstall",
-    "install",
-    "postinstall",
-    "prepare",
-    "prepublish",
-    "prepublishOnly",
-)
+LIFECYCLE_HOOKS: tuple[str, ...] = get_args(NpmLifecycleHook)
 
 _NUMBER_RE = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?")
 _WS = frozenset(" \t\r\n")
@@ -63,6 +56,12 @@ class MetadataData:
     malformed: bool = False
     missing: bool = False
     error_line: int | None = None
+
+    @property
+    def incomplete(self) -> bool:
+        return (
+            self.missing or self.malformed or (self.repository is None and self.maintainers is None)
+        )
 
 
 def _reject_non_standard_constant(token: str) -> Any:

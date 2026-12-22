@@ -30,6 +30,7 @@ def demo_bundle(case_id: str) -> ScanBundle | None:
         ecosystem=ecosystem,
         base_manifest=manifest("1.0.0"),
         head_manifest=manifest("1.0.1"),
+        app_root=case_root / "app" if case_id == "review" else None,
         snapshots=tuple(
             SourceSnapshot(
                 package_id=f"{ecosystem.value}:demo-lib",

@@ -1,5 +1,7 @@
 """Risk factor computation, capability mapping, and safe evidence formatting."""
 
+from typing import cast
+
 from chainproof.analyzer._shared import Finding, SnapshotParseResult
 from chainproof.analyzer.diff import SnapshotDiffResult
 from chainproof.analyzer.manifest import MetadataData, PackageManifestData
@@ -13,6 +15,7 @@ from chainproof.analyzer.models import (
 )
 from chainproof.analyzer.reachability import ReachabilityResult
 from chainproof.policy import Capability
+from chainproof.schemas.models import NpmLifecycleHook
 
 _CATEGORY_MESSAGES: dict[str, str] = {
     "process_launch": "new process launch",
@@ -41,6 +44,7 @@ def _add_unique(
     path: tuple[str, ...],
     delta: str,
     message: str,
+    lifecycle_hook: NpmLifecycleHook | None = None,
 ) -> None:
     key = (file, line, message)
     if key in seen:
@@ -54,6 +58,7 @@ def _add_unique(
         path=path,
         delta=delta,  # type: ignore[arg-type]
         message=message,
+        lifecycle_hook=lifecycle_hook,
     )
     observations.append(obs)
     items.append(obs.to_evidence_item())
@@ -71,6 +76,7 @@ def build_detailed_result(
     old_js: SnapshotParseResult,
     new_js: SnapshotParseResult,
     dev_only: bool,
+    registry_only: bool = False,
 ) -> tuple[AnalyzerResult, list[EvidenceObservation]]:
     """Assemble validated AnalyzerResult plus internal EvidenceObservation details."""
     capabilities: set[str] = set()
@@ -82,12 +88,16 @@ def build_detailed_result(
     capability_score = 0
     for hook in diff.hook_diffs:
         capability_score = 100
+        lifecycle_hook = (
+            cast(NpmLifecycleHook, hook.hook_name) if hook.file == "package.json" else None
+        )
+        label = lifecycle_hook or "install"
         if hook.delta == "added":
             capabilities.add(Capability.NEW_HOOK)
-            msg = "new install hook"
+            msg = f"new {label} hook"
         else:
             capabilities.add(Capability.MODIFIED_HOOK)
-            msg = "modified install hook"
+            msg = f"modified {label} hook"
         _add_unique(
             evidence,
             observations,
@@ -100,6 +110,7 @@ def build_detailed_result(
             else (hook.file, hook.hook_name),
             delta=hook.delta,
             message=msg,
+            lifecycle_hook=lifecycle_hook,
         )
 
     # 2. Metadata provenance changes (P=60 maintainer, P=20 repo).
@@ -210,9 +221,23 @@ def build_detailed_result(
         or (has_old_root and (old_manifest.malformed or old_manifest.missing))
     )
     js_incomplete = bool(old_js.parse_errors or new_js.parse_errors)
+    provenance_gaps = []
+    for field, label in (("repository", "repository"), ("maintainers", "maintainer")):
+        old_known = getattr(old_metadata, field) is not None
+        new_known = getattr(new_metadata, field) is not None
+        if registry_only:
+            if not new_known or (has_old_root and not old_known):
+                provenance_gaps.append(f"registry {label} metadata unavailable")
+        elif has_old_root and old_known != new_known and not metadata_incomplete:
+            provenance_gaps.append(f"{label} metadata unavailable for one snapshot")
+    provenance_incomplete = (
+        new_metadata.incomplete
+        or (has_old_root and old_metadata.incomplete)
+        or bool(provenance_gaps)
+    )
     is_partial = (
         manifest_incomplete
-        or metadata_incomplete
+        or provenance_incomplete
         or js_incomplete
         or reachability.force_partial
         or reachability.reachability == Reachability.UNKNOWN
@@ -250,6 +275,10 @@ def build_detailed_result(
         add_diag("metadata.json", None, "malformed base metadata.json")
     elif has_old_root and old_metadata.missing:
         add_diag("metadata.json", None, "missing base metadata.json")
+    elif provenance_incomplete and not registry_only and not provenance_gaps:
+        add_diag("metadata.json", None, "provenance metadata unavailable")
+    for gap in provenance_gaps:
+        add_diag("metadata.json", None, gap)
 
     for rel_file, line, msg in new_js.parse_errors:
         add_diag(rel_file, line, msg)

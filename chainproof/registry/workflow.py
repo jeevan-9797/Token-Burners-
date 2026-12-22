@@ -202,7 +202,7 @@ class RegistryWorkflow:
         with scan_stage(scan_id, "registry_metadata"):
             release = self.client.release(change.ecosystem, change.package, version)
         with scan_stage(scan_id, "registry_download_verify"):
-            artifact = self.client.acquire(release, archive, integrity)
+            artifact = self.client.acquire(release, archive, integrity, scan_id=scan_id)
         with scan_stage(scan_id, "extract"):
             extract_artifact(archive, root, change.ecosystem, self.limits)
             archive.unlink()

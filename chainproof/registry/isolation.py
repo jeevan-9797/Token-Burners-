@@ -110,6 +110,47 @@ class DockerAnalyzer:
             raise ScanError("INVALID_BUNDLE", "The workspace path cannot be mounted safely.")
         return ["--mount", f"type=bind,src={source},dst=/inputs/{name},readonly"]
 
+    def _run_args(self, docker: list[str], name: str, mounts: list[str]) -> list[str]:
+        return [
+            *docker,
+            "run",
+            "--rm",
+            "--interactive",
+            "--name",
+            name,
+            "--pull",
+            "never",
+            "--network",
+            "none",
+            "--user",
+            "65534:65534",
+            "--read-only",
+            "--tmpfs",
+            "/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--memory",
+            "256m",
+            "--memory-swap",
+            "256m",
+            "--cpus",
+            "1",
+            "--pids-limit",
+            "64",
+            "--log-driver",
+            "none",
+            *mounts,
+            "--entrypoint",
+            "/app/.venv/bin/python",
+            self.image,
+            "-I",
+            "-B",
+            "-m",
+            "chainproof.registry.worker",
+        ]
+
     def analyze(
         self, pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
     ) -> AnalyzerResult:
@@ -133,45 +174,7 @@ class DockerAnalyzer:
 
         with TemporaryDirectory(prefix="chainproof-docker-") as directory:
             docker = self._docker(Path(directory))
-            command = [
-                *docker,
-                "run",
-                "--rm",
-                "--interactive",
-                "--name",
-                name,
-                "--pull",
-                "never",
-                "--network",
-                "none",
-                "--user",
-                "65534:65534",
-                "--read-only",
-                "--tmpfs",
-                "/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777",
-                "--cap-drop",
-                "ALL",
-                "--security-opt",
-                "no-new-privileges",
-                "--memory",
-                "256m",
-                "--memory-swap",
-                "256m",
-                "--cpus",
-                "1",
-                "--pids-limit",
-                "64",
-                "--log-driver",
-                "none",
-                *mounts,
-                "--entrypoint",
-                "/app/.venv/bin/python",
-                self.image,
-                "-I",
-                "-B",
-                "-m",
-                "chainproof.registry.worker",
-            ]
+            command = self._run_args(docker, name, mounts)
             completed = False
             try:
                 status, output = _command(command, payload, self.timeout)
