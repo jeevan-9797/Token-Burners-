@@ -50,6 +50,7 @@ def test_swagger_and_openapi(client):
     paths = spec["paths"]
     assert set(paths) == {
         "/health",
+        "/v1/registry-scans",
         "/v1/scans",
         "/v1/scans/{id}",
         "/v1/scans/{id}/report.json",

@@ -1,5 +1,63 @@
 {
   "$defs": {
+    "ArtifactRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "ecosystem": {
+          "$ref": "#/$defs/Ecosystem"
+        },
+        "integrity": {
+          "const": "verified",
+          "title": "Integrity",
+          "type": "string"
+        },
+        "package": {
+          "minLength": 1,
+          "title": "Package",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "registry.npmjs.org",
+            "files.pythonhosted.org"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "verified_against": {
+          "items": {
+            "enum": [
+              "registry",
+              "lockfile"
+            ],
+            "type": "string"
+          },
+          "title": "Verified Against",
+          "type": "array"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ecosystem",
+        "package",
+        "version",
+        "sha256",
+        "integrity",
+        "verified_against",
+        "source"
+      ],
+      "title": "ArtifactRecord",
+      "type": "object"
+    },
     "Change": {
       "enum": [
         "upgrade",
@@ -92,6 +150,21 @@
     "DependencyReport": {
       "additionalProperties": false,
       "properties": {
+        "artifacts": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ArtifactRecord"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Artifacts"
+        },
         "coverage": {
           "$ref": "#/$defs/Coverage"
         },
@@ -111,6 +184,22 @@
         "factors": {
           "$ref": "#/$defs/RiskFactors"
         },
+        "new_capabilities": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "New Capabilities"
+        },
         "reachability": {
           "$ref": "#/$defs/Reachability"
         },
@@ -122,11 +211,41 @@
           "title": "Reasons",
           "type": "array"
         },
+        "remediation": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remediation"
+        },
         "score": {
           "maximum": 100,
           "minimum": 0,
           "title": "Score",
           "type": "integer"
+        },
+        "severity": {
+          "anyOf": [
+            {
+              "enum": [
+                "note",
+                "warning",
+                "error"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Severity"
         }
       },
       "required": [
@@ -253,6 +372,17 @@
       "title": "Case Id",
       "type": "string"
     },
+    "coverage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Coverage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "decision": {
       "$ref": "#/$defs/Decision"
     },
@@ -272,6 +402,19 @@
       "const": "1.0",
       "title": "Schema Version",
       "type": "string"
+    },
+    "source_mode": {
+      "anyOf": [
+        {
+          "const": "registry",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Mode"
     },
     "synthetic": {
       "title": "Synthetic",

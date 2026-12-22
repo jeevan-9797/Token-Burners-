@@ -1,0 +1,8 @@
+**
+!pyproject.toml
+!uv.lock
+!README.md
+!chainproof/
+!chainproof/**
+**/__pycache__
+**/*.pyc

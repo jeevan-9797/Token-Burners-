@@ -3,7 +3,7 @@
 import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, ExitStack, contextmanager
 from pathlib import Path
 from threading import BoundedSemaphore
 from time import perf_counter
@@ -16,8 +16,12 @@ from chainproof.delta import ManifestError, compare_npm_lockfiles, compare_pypi_
 from chainproof.policy import aggregate_decision, build_dependency_report
 from chainproof.schemas.models import (
     AnalyzerResult,
+    ArtifactRecord,
     CaseId,
     ContractModel,
+    Coverage,
+    Decision,
+    DependencyChange,
     Ecosystem,
     NonEmpty,
     PackageId,
@@ -33,6 +37,11 @@ from chainproof.services.interfaces import (
 )
 
 logger = logging.getLogger(__name__)
+REGISTRY_GUIDANCE = {
+    Decision.ALLOW: ("note", "Continue normal dependency review and monitoring."),
+    Decision.WARN: ("warning", "Review evidence and coverage before approving the update."),
+    Decision.BLOCK: ("error", "Hold the update and review the evidence with a maintainer."),
+}
 
 
 class SourceSnapshot(ContractModel):
@@ -41,6 +50,7 @@ class SourceSnapshot(ContractModel):
     version: NonEmpty
     root: Path
     metadata: dict[str, Any] | None = None
+    artifact: ArtifactRecord | None = None
 
     @property
     def key(self) -> tuple[str, str | None, str]:
@@ -63,6 +73,9 @@ class ScanError(Exception):
 
 
 CaseProvider = Callable[[str], ScanBundle | None]
+SnapshotResolver = Callable[
+    [DependencyChange, str], AbstractContextManager[tuple[SourceSnapshot | None, SourceSnapshot]]
+]
 
 
 @contextmanager
@@ -147,7 +160,13 @@ class ScanService:
         except Exception:
             raise ScanError("STORE_UNAVAILABLE", "The report store could not list scans.") from None
 
-    def scan_bundle(self, bundle: ScanBundle) -> ScanReport:
+    def scan_bundle(
+        self,
+        bundle: ScanBundle,
+        *,
+        resolver: SnapshotResolver | None = None,
+        max_dependencies: int | None = None,
+    ) -> ScanReport:
         scan_id = str(uuid4())
         self._check_dependencies()
         with scan_stage(scan_id, "validation"):
@@ -171,32 +190,59 @@ class ScanService:
                 delta = compare(bundle.base_manifest, bundle.head_manifest)
             except ManifestError:
                 raise ScanError("INVALID_MANIFEST", "A dependency manifest is malformed.") from None
+            if max_dependencies is not None and len(delta.changes) > max_dependencies:
+                raise ScanError("SCAN_LIMIT", "The scan exceeds the dependency change limit.")
 
         reports = []
         app = ApplicationContext(root=bundle.app_root)
         for change in delta.changes:
-            with scan_stage(scan_id, "resolve_snapshots"):
-                prefix = (change.package_id, change.install_path)
-                old = snapshots.get((*prefix, change.old)) if change.old is not None else None
-                new = snapshots.get((*prefix, change.new))
-                if new is None or (change.old is not None and old is None):
-                    raise ScanError(
-                        "MISSING_SNAPSHOT", "A required dependency snapshot is missing."
+            with ExitStack() as resources:
+                with scan_stage(scan_id, "resolve_snapshots"):
+                    if resolver is None:
+                        prefix = (change.package_id, change.install_path)
+                        old = (
+                            snapshots.get((*prefix, change.old)) if change.old is not None else None
+                        )
+                        new = snapshots.get((*prefix, change.new))
+                    else:
+                        old, new = resources.enter_context(resolver(change, scan_id))
+                    if new is None or (change.old is not None and old is None):
+                        raise ScanError(
+                            "MISSING_SNAPSHOT", "A required dependency snapshot is missing."
+                        )
+                    if not new.root.is_dir() or (old is not None and not old.root.is_dir()):
+                        raise ScanError(
+                            "MISSING_SNAPSHOT", "A required dependency snapshot is unavailable."
+                        )
+                    pair = ArtifactPair(change, old.root if old else None, new.root)
+                    metadata = AnalysisMetadata(
+                        old.metadata if old else None,
+                        new.metadata,
+                        registry_only=resolver is not None,
                     )
-                if not new.root.is_dir() or (old is not None and not old.root.is_dir()):
-                    raise ScanError(
-                        "MISSING_SNAPSHOT", "A required dependency snapshot is unavailable."
-                    )
-                pair = ArtifactPair(change, old.root if old else None, new.root)
-                metadata = AnalysisMetadata(old.metadata if old else None, new.metadata)
 
-            with scan_stage(scan_id, "analyze"):
-                analysis = self._analyze(pair, app, metadata)
+                with scan_stage(scan_id, "analyze"):
+                    analysis = self._analyze(pair, app, metadata)
 
-            with scan_stage(scan_id, "policy"):
-                reports.append(build_dependency_report(change, analysis))
+                with scan_stage(scan_id, "policy"):
+                    report = build_dependency_report(change, analysis)
+                    if resolver is not None:
+                        report.new_capabilities = analysis.new_capabilities
+                        report.artifacts = [
+                            snapshot.artifact
+                            for snapshot in (old, new)
+                            if snapshot is not None and snapshot.artifact is not None
+                        ]
+                        report.severity, report.remediation = REGISTRY_GUIDANCE[report.decision]
+                    reports.append(report)
 
         with scan_stage(scan_id, "aggregate"):
+            coverage = (
+                Coverage.PARTIAL
+                if delta.coverage == Coverage.PARTIAL
+                or any(item.coverage == Coverage.PARTIAL for item in reports)
+                else Coverage.COMPLETE
+            )
             report = ScanReport(
                 schema_version="1.0",
                 scan_id=scan_id,
@@ -204,6 +250,8 @@ class ScanService:
                 synthetic=self.synthetic,
                 decision=aggregate_decision(reports, coverage=delta.coverage),
                 dependencies=reports,
+                source_mode="registry" if resolver is not None else None,
+                coverage=coverage if resolver is not None else None,
             )
         with scan_stage(scan_id, "persist"):
             try:
@@ -243,6 +291,8 @@ class ScanService:
             raise ScanError("ANALYSIS_TIMEOUT", "Dependency analysis timed out.")
         try:
             raw = future.result()
+        except ScanError:
+            raise
         except TimeoutError:
             raise ScanError("ANALYSIS_TIMEOUT", "Dependency analysis timed out.") from None
         except Exception:

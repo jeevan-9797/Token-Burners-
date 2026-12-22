@@ -1,6 +1,64 @@
 {
   "components": {
     "schemas": {
+      "ArtifactRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "ecosystem": {
+            "$ref": "#/components/schemas/Ecosystem"
+          },
+          "integrity": {
+            "const": "verified",
+            "title": "Integrity",
+            "type": "string"
+          },
+          "package": {
+            "minLength": 1,
+            "title": "Package",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "registry.npmjs.org",
+              "files.pythonhosted.org"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "verified_against": {
+            "items": {
+              "enum": [
+                "registry",
+                "lockfile"
+              ],
+              "type": "string"
+            },
+            "title": "Verified Against",
+            "type": "array"
+          },
+          "version": {
+            "minLength": 1,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ecosystem",
+          "package",
+          "version",
+          "sha256",
+          "integrity",
+          "verified_against",
+          "source"
+        ],
+        "title": "ArtifactRecord",
+        "type": "object"
+      },
       "Change": {
         "enum": [
           "upgrade",
@@ -92,6 +150,20 @@
       "DependencyReport": {
         "additionalProperties": false,
         "properties": {
+          "artifacts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ArtifactRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifacts"
+          },
           "coverage": {
             "$ref": "#/components/schemas/Coverage"
           },
@@ -111,6 +183,21 @@
           "factors": {
             "$ref": "#/components/schemas/RiskFactors"
           },
+          "new_capabilities": {
+            "anyOf": [
+              {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Capabilities"
+          },
           "reachability": {
             "$ref": "#/components/schemas/Reachability"
           },
@@ -122,11 +209,39 @@
             "title": "Reasons",
             "type": "array"
           },
+          "remediation": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remediation"
+          },
           "score": {
             "maximum": 100.0,
             "minimum": 0.0,
             "title": "Score",
             "type": "integer"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "note",
+                  "warning",
+                  "error"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
           }
         },
         "required": [
@@ -268,6 +383,46 @@
         "title": "Reachability",
         "type": "string"
       },
+      "RegistryComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "ecosystem": {
+            "$ref": "#/components/schemas/Ecosystem"
+          },
+          "new": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "New",
+            "type": "string"
+          },
+          "old": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old"
+          },
+          "package": {
+            "maxLength": 214,
+            "minLength": 1,
+            "title": "Package",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ecosystem",
+          "package",
+          "new"
+        ],
+        "title": "RegistryComparison",
+        "type": "object"
+      },
       "RiskFactors": {
         "additionalProperties": false,
         "properties": {
@@ -325,6 +480,16 @@
             "title": "Case Id",
             "type": "string"
           },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Coverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "decision": {
             "$ref": "#/components/schemas/Decision"
           },
@@ -344,6 +509,18 @@
             "const": "1.0",
             "title": "Schema Version",
             "type": "string"
+          },
+          "source_mode": {
+            "anyOf": [
+              {
+                "const": "registry",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Mode"
           },
           "synthetic": {
             "title": "Synthetic",
@@ -406,6 +583,107 @@
         "summary": "Health",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/v1/registry-scans": {
+      "post": {
+        "operationId": "create_registry_scan_v1_registry_scans_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistryComparison"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Package or exact version not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid comparison or unsupported distribution"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Registry rate or concurrency limit"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Analyzer processing failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Registry or artifact validation failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Registry analysis unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Registry or analyzer deadline exceeded"
+          }
+        },
+        "summary": "Create Registry Scan",
+        "tags": [
+          "registry scans"
         ]
       }
     },

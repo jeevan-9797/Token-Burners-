@@ -2,7 +2,7 @@
 
 ChainProof is a software supply-chain security platform from Team Token Burners. It is designed to compare npm and PyPI dependency versions and return an ALLOW, WARN, or BLOCK decision based on newly introduced capabilities, provenance, and reachability.
 
-The FastAPI service and CLI compare dependency manifests, analyze prepared npm and PyPI source snapshots, apply risk policy, and save completed reports in SQLite.
+The FastAPI service and CLI compare dependency manifests, analyze npm and PyPI source snapshots, apply risk policy, and save completed reports in SQLite. Registry scans acquire official artifacts, verify their digests, and run the analyzer in Docker.
 
 ## Setup and startup
 
@@ -23,6 +23,8 @@ The example `.env` enables the static analyzer and SQLite in real mode. Put prep
 
 For synthetic demonstrations, set `CHAINPROOF_SCAN_MODE=fixture` in `.env` and restart. POST `{"case_id":"hook"}` to `/v1/scans`. Fixture reports set `synthetic: true` and history is held in memory per process.
 
+To enable registry scans, build the local worker with `docker build -f Dockerfile.analyzer -t chainproof-analyzer:local .`, set `CHAINPROOF_REGISTRY_ENABLED=true` in real mode, and use the configured SQLite path. Submit an exact comparison to `POST /v1/registry-scans`. With Docker or its image unavailable, the API returns `503 DOCKER_UNAVAILABLE`.
+
 Set `CHAINPROOF_CORS_ORIGINS` to a JSON array of exact frontend origins, such as `["http://localhost:3000"]`. The default allows no cross-origin requests. Set `CHAINPROOF_ANALYSIS_TIMEOUT_SECONDS` to change the per-dependency analyzer deadline, which defaults to 10 seconds. Structured scan logs on stderr include the scan ID, stage, duration, and outcome.
 
 ## CLI and artifacts
@@ -31,7 +33,13 @@ Set `CHAINPROOF_CORS_ORIGINS` to a JSON array of exact frontend origins, such as
 uv run --locked python -m chainproof scan --bundle cases/hook --out out
 ```
 
-The checked-in bundle explicitly selects a synthetic case. Use `cases/clean`, `cases/review`, or `cases/hook`. For real analysis, retain the real-mode settings and pass `--bundle .chainproof/cases/<case_id>`. Each completed scan writes `report.json`, `report.sarif`, and `comment.md`, including BLOCK scans. A completed real CLI scan is visible in API history when both processes use the same database.
+The checked-in bundle explicitly selects a synthetic case. Use `cases/clean`, `cases/review`, or `cases/hook`. For prepared source, pass `--bundle .chainproof/cases/<case_id>` with real-mode configuration. For registry acquisition, use two npm v3 lockfiles or two exact-pin PyPI requirements files.
+
+```sh
+uv run --locked chainproof scan --base base/package-lock.json --head head/package-lock.json --ecosystem npm --out out
+```
+
+Add `--app path/to/consumer` for optional consumer reachability input. Each completed scan writes `report.json`, `report.sarif`, and `comment.md`, including BLOCK scans. A completed real CLI scan is visible in API history when both processes use the same database.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -56,3 +64,6 @@ Commit regenerated contract files with changes to their source models or routes.
 
 - [API contract and synthetic examples](docs/API_CONTRACT.md)
 - [Analyzer and store interfaces and team handoff](docs/INTEGRATION_CONTRACT.md)
+- [Registry acquisition and limits](docs/REGISTRY_ACQUISITION.md)
+- [Analyzer isolation and Docker setup](docs/ANALYZER_ISOLATION.md)
+- [Offline and registry demonstration runbook](docs/DEMO_RUNBOOK.md)

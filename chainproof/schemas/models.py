@@ -109,6 +109,16 @@ class AnalyzerResult(ContractModel):
     )
 
 
+class ArtifactRecord(ContractModel):
+    ecosystem: Ecosystem
+    package: NonEmpty
+    version: NonEmpty
+    sha256: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+    integrity: Literal["verified"]
+    verified_against: list[Literal["registry", "lockfile"]]
+    source: Literal["registry.npmjs.org", "files.pythonhosted.org"]
+
+
 class DependencyReport(ContractModel):
     dependency: DependencyChange
     coverage: Coverage
@@ -118,6 +128,12 @@ class DependencyReport(ContractModel):
     decision: Decision
     reasons: list[NonEmpty]
     evidence: list[Evidence]
+    new_capabilities: list[NonEmpty] | None = Field(default=None, exclude_if=lambda v: v is None)
+    artifacts: list[ArtifactRecord] | None = Field(default=None, exclude_if=lambda v: v is None)
+    severity: Literal["note", "warning", "error"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    remediation: NonEmpty | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ScanReport(ContractModel):
@@ -127,6 +143,8 @@ class ScanReport(ContractModel):
     synthetic: bool
     decision: Decision
     dependencies: list[DependencyReport]
+    source_mode: Literal["registry"] | None = Field(default=None, exclude_if=lambda v: v is None)
+    coverage: Coverage | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class HealthResponse(ContractModel):

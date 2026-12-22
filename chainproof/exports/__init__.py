@@ -44,7 +44,31 @@ def sarif_report(report: ScanReport) -> dict:
         ]
         if locations:
             result["locations"] = locations
+        if report.source_mode == "registry":
+            result["properties"].update(
+                {
+                    "oldVersion": change.old,
+                    "newVersion": change.new,
+                    "riskScore": dependency.score,
+                    "decision": dependency.decision.value,
+                    "reachability": dependency.reachability.value,
+                    "coverage": dependency.coverage.value,
+                    "capabilities": dependency.new_capabilities,
+                    "artifacts": [
+                        record.model_dump(mode="json") for record in dependency.artifacts or []
+                    ],
+                    "remediation": dependency.remediation,
+                }
+            )
         results.append(result)
+    properties = {
+        "scanId": report.scan_id,
+        "caseId": report.case_id,
+        "synthetic": report.synthetic,
+        "decision": report.decision.value,
+    }
+    if report.source_mode == "registry":
+        properties.update({"sourceMode": report.source_mode, "coverage": report.coverage})
     return {
         "$schema": SARIF_SCHEMA,
         "version": "2.1.0",
@@ -61,12 +85,7 @@ def sarif_report(report: ScanReport) -> dict:
                         ],
                     }
                 },
-                "properties": {
-                    "scanId": report.scan_id,
-                    "caseId": report.case_id,
-                    "synthetic": report.synthetic,
-                    "decision": report.decision.value,
-                },
+                "properties": properties,
                 "results": results,
             }
         ],
@@ -85,6 +104,10 @@ def markdown_comment(report: ScanReport) -> str:
     lines = [f"## ChainProof scan — {report.decision.value}", ""]
     if report.synthetic:
         lines.extend(["**Synthetic demonstration.** Uses predefined fixture observations.", ""])
+    elif report.source_mode == "registry":
+        lines.extend(["Source: official registry artifacts. Static analysis ran in isolation.", ""])
+    else:
+        lines.extend(["Source: prepared local snapshots.", ""])
     lines.extend([f"Scan ID: {_markdown_text(report.scan_id)}", ""])
     if report.decision == Decision.WARN:
         lines.extend(["Human review required.", ""])
@@ -103,6 +126,28 @@ def markdown_comment(report: ScanReport) -> str:
         )
         if dependency.reasons:
             lines.append("  Reasons: " + ", ".join(map(_markdown_text, dependency.reasons)))
+        if report.source_mode == "registry":
+            lines.append(
+                f"  Severity: {dependency.severity}. Coverage: {dependency.coverage.value}. "
+                f"Reachability: {dependency.reachability.value}."
+            )
+            if dependency.new_capabilities:
+                capabilities = ", ".join(map(_markdown_text, dependency.new_capabilities))
+                lines.append(f"  Capabilities: {capabilities}.")
+            for record in dependency.artifacts or []:
+                checks = ", ".join(record.verified_against)
+                lines.append(
+                    f"  Artifact {_markdown_text(record.version)} verified against {checks} "
+                    f"at {_markdown_text(record.source)}. SHA-256: {record.sha256}."
+                )
+            for evidence in dependency.evidence:
+                if is_artifact_relative_path(evidence.path):
+                    location = (
+                        f"{evidence.path}:{evidence.line}" if evidence.line else evidence.path
+                    )
+                    lines.append(f"  Evidence: {_markdown_text(location)}.")
+            if dependency.remediation:
+                lines.append(f"  {_markdown_text(dependency.remediation)}")
     return "\n".join(lines) + "\n"
 
 

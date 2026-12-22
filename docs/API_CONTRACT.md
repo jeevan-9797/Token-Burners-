@@ -6,6 +6,7 @@ The local app exposes Swagger UI at `/docs` and the machine-readable API at `/op
 | --- | --- |
 | `GET /health` | `200` with `{"status":"ok"}` |
 | `POST /v1/scans` | `201` with a saved `ScanReport` |
+| `POST /v1/registry-scans` | `201` with a saved isolated registry `ScanReport` |
 | `GET /v1/scans` | `200` with an array of `ScanReport`, newest first |
 | `GET /v1/scans/{id}` | `200` with a `ScanReport` |
 | `GET /v1/scans/{id}/report.json` | `200` attachment as `application/json` |
@@ -17,6 +18,31 @@ Send `Content-Type: application/json` and a body such as `{"case_id":"hook"}`. `
 In configured real mode, post a case ID registered in the server-side catalog. The backend analyzes the prepared snapshots, persists the report in SQLite, and sets `synthetic: false`. The same scan IDs are available after restart when the server reuses the database. Duplicate scan IDs and failed transactions return `503 STORE_UNAVAILABLE`.
 
 Enable fixture mode via `CHAINPROOF_SCAN_MODE=fixture` to use `clean`, `review`, and `hook`. Display a synthetic badge whenever `synthetic` is true. History is per process in fixture mode. Configure `CHAINPROOF_CORS_ORIGINS` with the frontend's exact origin, including scheme and port.
+
+## Registry scans
+
+Use real mode, configured SQLite, a local Docker analyzer image, and `CHAINPROOF_REGISTRY_ENABLED=true`. This endpoint accepts an ecosystem, a package name, and exact old and new versions. Set `old` to null or omit it for an addition. The server normalizes PyPI distribution names. The request has no URL, filesystem path, or consumer source fields.
+
+```json
+{"ecosystem":"npm","package":"is-number","old":"6.0.0","new":"7.0.0"}
+```
+
+Poll or download the saved report through the existing ID routes after a successful response. The additive registry report fields are `source_mode: "registry"`, scan `coverage`, and per-dependency `new_capabilities`, `artifacts`, `severity`, and `remediation`. Older reports can omit these fields. Use `synthetic` to identify fixtures. Reports with neither the fixture flag nor a registry mode marker come from prepared snapshots.
+
+Registry-specific errors use the same envelope.
+
+| Status | Codes |
+| --- | --- |
+| 404 | `PACKAGE_OR_VERSION_NOT_FOUND` |
+| 422 | `VALIDATION_ERROR`, `INVALID_PACKAGE_VERSION`, `UNSUPPORTED_DISTRIBUTION`, `SCAN_LIMIT` |
+| 429 | `REGISTRY_BUSY`, `REGISTRY_RATE_LIMITED` |
+| 502 | `REGISTRY_UNAVAILABLE`, `INVALID_REGISTRY_METADATA`, `UNSAFE_REGISTRY_URL`, `MISSING_INTEGRITY`, `INTEGRITY_MISMATCH`, `ARTIFACT_TOO_LARGE`, `ARCHIVE_LIMIT`, `UNSAFE_ARCHIVE`, `MALFORMED_ARCHIVE` |
+| 503 | `REGISTRY_DISABLED`, `DOCKER_UNAVAILABLE`, `STORE_UNAVAILABLE` |
+| 504 | `REGISTRY_TIMEOUT`, `ANALYSIS_TIMEOUT` |
+
+An ALLOW, WARN, or BLOCK decision is issued only for a completed report. A technical error has no successful report or policy decision. Without consumer source the analyzer uses the available install and source facts, with unknown reachability and partial coverage when it cannot establish a path.
+
+## Shared errors
 
 Error responses use `ErrorResponse`. Check HTTP status independently from the scan decision.
 

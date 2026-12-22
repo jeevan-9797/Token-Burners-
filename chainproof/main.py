@@ -5,10 +5,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from chainproof.api import health_router, scans_router
+from chainproof.api import health_router, registry_router, scans_router
 from chainproof.config import Settings
 from chainproof.errors import register_error_handlers
 from chainproof.logging import configure_logging
+from chainproof.registry.workflow import RegistryWorkflow
 from chainproof.services.development import fixture_service
 from chainproof.services.interfaces import Analyzer, ReportStore
 from chainproof.services.runtime import real_service
@@ -32,6 +33,11 @@ def create_app(
         service = fixture_service(timeout)
     else:
         service = real_service(resolved_settings, analyzer=analyzer, store=store, cases=cases)
+    registry = (
+        RegistryWorkflow(resolved_settings, service.store)
+        if resolved_settings.registry_enabled and resolved_settings.scan_mode == "real"
+        else None
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -44,6 +50,8 @@ def create_app(
         try:
             yield
         finally:
+            if registry is not None:
+                registry.close()
             service.close()
             logger.info("shutdown", extra=context)
 
@@ -55,6 +63,7 @@ def create_app(
     )
     app.state.settings = resolved_settings
     app.state.scan_service = service
+    app.state.registry_workflow = registry
     register_error_handlers(app)
     app.add_middleware(
         CORSMiddleware,
@@ -64,6 +73,7 @@ def create_app(
     )
     app.include_router(health_router)
     app.include_router(scans_router)
+    app.include_router(registry_router)
     return app
 
 

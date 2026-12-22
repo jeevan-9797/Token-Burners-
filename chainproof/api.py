@@ -4,10 +4,12 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import JSONResponse, Response
 
 from chainproof.exports import markdown_comment, sarif_report
+from chainproof.registry.workflow import RegistryComparison
 from chainproof.schemas.models import ErrorResponse, HealthResponse, ScanReport, ScanRequest
-from chainproof.services.scan import ScanService
+from chainproof.services.scan import ScanError, ScanService
 
 health_router = APIRouter(tags=["health"])
+registry_router = APIRouter(tags=["registry scans"])
 scans_router = APIRouter(
     prefix="/v1/scans",
     tags=["scans"],
@@ -41,6 +43,30 @@ async def health() -> HealthResponse:
 )
 def create_scan(request: ScanRequest, service: Service) -> ScanReport:
     return service.scan_case(request.case_id)
+
+
+@registry_router.post(
+    "/v1/registry-scans",
+    status_code=201,
+    response_model=ScanReport,
+    responses={
+        status: {"model": ErrorResponse, "description": description}
+        for status, description in (
+            (404, "Package or exact version not found"),
+            (422, "Invalid comparison or unsupported distribution"),
+            (429, "Registry rate or concurrency limit"),
+            (500, "Analyzer processing failed"),
+            (502, "Registry or artifact validation failed"),
+            (503, "Registry analysis unavailable"),
+            (504, "Registry or analyzer deadline exceeded"),
+        )
+    },
+)
+def create_registry_scan(comparison: RegistryComparison, request: Request) -> ScanReport:
+    workflow = request.app.state.registry_workflow
+    if workflow is None:
+        raise ScanError("REGISTRY_DISABLED", "Registry scans are disabled.")
+    return workflow.scan(comparison.bundle())
 
 
 @scans_router.get("", response_model=list[ScanReport])

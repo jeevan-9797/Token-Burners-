@@ -1,0 +1,13 @@
+FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
+FROM python:3.11-slim AS build
+COPY --from=uv /uv /usr/local/bin/uv
+WORKDIR /app
+COPY pyproject.toml uv.lock README.md ./
+COPY chainproof ./chainproof
+RUN uv sync --locked --no-dev --no-editable --no-managed-python --python /usr/local/bin/python
+
+FROM python:3.11-slim
+WORKDIR /app
+COPY --from=build /app/.venv /app/.venv
+USER 65534:65534
+ENTRYPOINT ["/app/.venv/bin/python", "-I", "-B", "-m", "chainproof.registry.worker"]

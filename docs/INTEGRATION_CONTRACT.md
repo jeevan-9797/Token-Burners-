@@ -6,6 +6,8 @@ The canonical Pydantic models are in [chainproof/schemas/models.py](../chainproo
 
 FastAPI and the CLI use `ScanService`. Its `scan_bundle(bundle)` method validates a Python `ScanBundle`, compares manifests, resolves local directories by package ID, install path and exact version, invokes the analyzer, applies backend policy, and saves one report after successful processing. Stage logs carry an opaque scan ID and elapsed milliseconds.
 
+`RegistryWorkflow` uses the same pipeline with a snapshot resolver and isolated analyzer. It resolves each changed pair from official registry metadata, supplies registry-only provenance, and tears down the artifact workspace after analysis. The API exposes exact comparisons through `POST /v1/registry-scans`. Local manifest batches use the CLI. See [registry acquisition](REGISTRY_ACQUISITION.md) and [analyzer isolation](ANALYZER_ISOLATION.md) for the limits and error behavior.
+
 The backend integrates Jyotir's analyzer at `4a46203153a8202762caf88221712e77ae1d2e93` and Kushmitha's SQLite implementation at `63b3aae07f6d0b306af9eb944df998b8b0c5dd64`. Python analysis uses the standard library AST. The npm analyzer uses Tree-sitter and the JavaScript grammar from the locked dependencies. Scan orchestration calls static analysis only. Explanation generation is outside the request and policy path.
 
 | Setting | Configuration |
@@ -77,7 +79,7 @@ analyze(pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata)
 
 `ArtifactPair` carries the dependency change and unpacked artifact root paths. Set `old_root` to `None` for additions. `ApplicationContext.root` is the application tree when available. `AnalysisMetadata.old` and `.new` carry the corresponding registry metadata mappings when available.
 
-Return coverage, reachability, capability identifiers, evidence, and `factors` as defined by the [analyzer schema](../contracts/analyzer.schema.json). The field remains optional for legacy payload validation. A completed scan requires all five factors. The backend rejects unsafe evidence paths and multiline diagnostic text before applying policy. Use partial coverage for incomplete analysis, including recognized unsupported executable formats such as TypeScript and native extensions. Evidence paths are artifact-relative and lines are one-based, with a null line when unavailable. Registry acquisition, extraction, and hard process isolation remain outside Phase 4.
+Return coverage, reachability, capability identifiers, evidence, and `factors` as defined by the [analyzer schema](../contracts/analyzer.schema.json). The field remains optional for legacy payload validation. A completed scan requires all five factors. The backend rejects unsafe evidence paths and multiline diagnostic text before applying policy. Use partial coverage for incomplete analysis, including recognized unsupported executable formats such as TypeScript and native extensions. Evidence paths are artifact-relative and lines are one-based, with a null line when unavailable. Registry provenance evidence can have a null line because the source is registry metadata rather than a file in the archive.
 
 ## Scoring and policy
 
@@ -114,14 +116,14 @@ get(id: str) -> ScanReport | None
 list_recent(limit: int = 20) -> list[ScanReport]
 ```
 
-Use `scan_id` as the persistence key. Atomically insert the complete report and reject duplicate IDs. This replaces the earlier upsert behavior. Return `None` for a missing ID and up to `limit` reports newest first, with scan ID as a stable tie-breaker. SQLite stores full report JSON and uses a separate connection per operation. Reopen the same file to retrieve existing reports after a restart. The report wire schema is unchanged.
+Use `scan_id` as the persistence key. Atomically insert the complete report and reject duplicate IDs. Return `None` for a missing ID and up to `limit` reports newest first, with scan ID as a stable tie-breaker. SQLite stores full report JSON and uses a separate connection per operation. Reopen the same file to retrieve existing reports after a restart. Registry fields are optional additions and require no database migration.
 
 ## Team handoff
 
-| Owner | Phase 4 handoff |
+| Owner | Phase 5 handoff |
 | --- | --- |
-| Jeevan | Maintain the real-mode wiring and local catalog contract. |
-| Jyotir | Review the new partial-coverage behavior for linked entries and unsupported source formats. Keep all factors and structured evidence in analyzer results. |
-| Tabitha | Run the locked checks and real integration suite in CI with a temporary SQLite file. Include Uvicorn restart coverage and preserve outputs for BLOCK scans. |
-| Hemachandra | Configure the frontend origin, submit registered case IDs, and display source mode from `synthetic`. Handle service errors separately from policy decisions. |
-| Kushmitha | Keep SQLite duplicate-ID rejection and atomic writes in future store changes. Use the configured durable database path for restart tests. |
+| Jeevan | Verify the actual Docker image and both live comparisons on a Docker-enabled host. |
+| Jyotir | Keep the worker result structured and static. Review null locations for registry provenance, no-consumer reachability, and partial coverage for unsupported source. |
+| Tabitha | Run the locked offline suite in CI. Add a Docker-enabled job for both live comparison examples and preserve artifacts and stage timings. |
+| Hemachandra | Use the new registry comparison endpoint for exact versions and keep case IDs on the existing endpoint. Display source mode and verified integrity separately from publisher trust. |
+| Kushmitha | Confirm that optional artifact records and coverage survive storage and retrieval as part of the full report JSON. |

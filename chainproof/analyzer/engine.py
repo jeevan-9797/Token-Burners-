@@ -32,8 +32,12 @@ def _analyze_npm_detailed(
     old_manifest = parse_package_json(pair.old_root, required=has_old_root)
     new_manifest = parse_package_json(pair.new_root, required=True)
 
-    old_metadata = parse_metadata(pair.old_root, metadata.old, required=has_old_root)
-    new_metadata = parse_metadata(pair.new_root, metadata.new, required=True)
+    old_metadata = parse_metadata(
+        None if metadata.registry_only else pair.old_root, metadata.old, required=has_old_root
+    )
+    new_metadata = parse_metadata(
+        None if metadata.registry_only else pair.new_root, metadata.new, required=True
+    )
 
     old_js = parse_js_directory(pair.old_root) if has_old_root else SnapshotParseResult()
     new_js = parse_js_directory(pair.new_root)
@@ -90,8 +94,12 @@ def _analyze_pypi_detailed(
     old_manifest = parse_pyproject_manifest(pair.old_root, old_py.hooks)
     new_manifest = parse_pyproject_manifest(pair.new_root, new_py.hooks)
 
-    old_metadata = parse_metadata(pair.old_root, metadata.old, required=has_old_root)
-    new_metadata = parse_metadata(pair.new_root, metadata.new, required=True)
+    old_metadata = parse_metadata(
+        None if metadata.registry_only else pair.old_root, metadata.old, required=has_old_root
+    )
+    new_metadata = parse_metadata(
+        None if metadata.registry_only else pair.new_root, metadata.new, required=True
+    )
 
     diff = diff_snapshots(
         old_root=pair.old_root,

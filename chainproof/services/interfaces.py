@@ -28,6 +28,7 @@ class AnalysisMetadata:
 
     old: Mapping[str, object] | None = None
     new: Mapping[str, object] | None = None
+    registry_only: bool = False
 
 
 class Analyzer(Protocol):
