@@ -1,8 +1,54 @@
 # ChainProof
 
-ChainProof is a software supply-chain security platform from Team Token Burners. It is designed to compare npm and PyPI dependency versions and return an ALLOW, WARN, or BLOCK decision based on newly introduced capabilities, provenance, and reachability.
+**Would you approve a patch that adds an install step?**
 
-The FastAPI service and CLI compare dependency manifests, analyze npm and PyPI source snapshots, apply risk policy, and save completed reports in SQLite. Registry scans acquire official artifacts, verify their digests, and run the analyzer in Docker.
+ChainProof, from Team Token Burners, is a dependency review tool for **npm** and **PyPI**. It compares the old and new versions of a dependency without running either one, then returns an `ALLOW`, `WARN` or `BLOCK` decision based on newly introduced capabilities, provenance and reachability.
+
+## Why ChainProof
+
+Traditional advisory scanners match known CVEs. ChainProof looks for behavioral changes introduced in routine version bumps:
+
+- **Zero-execution static diffing**: Parses JavaScript (`tree-sitter`), Python (`ast`), `package.json` lifecycle hooks and package metadata as inert text.
+- **One-hop reachability**: Distinguishes install-time triggers, direct consumer call paths, import-only exposure and code with no traced path.
+- **Deterministic policy**: Reports include the factor breakdown, reason codes, evidence locations and a recommended action. Explanations come from a fixed template and cannot alter a verdict.
+- **One contract**: The CLI, FastAPI service, SQLite report store and React dashboard share the same scan engine and report schema.
+
+## Risk scoring and policy
+
+Each updated package is scored on five factors (`0–100`), rounded half up to an integer:
+
+```text
+Score = round((35C + 25P + 20R + 10O + 10E) / 100)
+```
+
+| Factor | Weight | What it measures |
+| :--- | :---: | :--- |
+| **C: Capability** | 35% | New or changed install hooks, process launch, credential-path reads (`100`); new network or environment access (`60`); other new file writes (`30`) |
+| **P: Provenance** | 25% | Maintainer change (`60`); changed repository (`20`); no detected change (`0`) |
+| **R: Reachability** | 20% | Install trigger or traced app call (`100`); import-only (`50`); no path or unknown (`0`) |
+| **O: Obfuscation** | 10% | Encoded payload with dynamic evaluation (`100`); encoded literal alone (`30`) |
+| **E: Exposure** | 10% | Not known to be development-only (`100`); development-only or no risk signal (`0`) |
+
+| Decision | When |
+| :--- | :--- |
+| `BLOCK` | Score 70–100 |
+| `WARN` | Score 40–69, or a lower score with a new or changed install hook, a credential-path read, new network and environment access together, or partial coverage |
+| `ALLOW` | Score below 40 with none of the conditions above |
+
+A technical failure returns an error and no decision, so it never appears as `ALLOW`.
+
+## Demo cases
+
+The four cases use inert local snapshots and need no Docker or network access after setup.
+
+| Case | Ecosystem | What changed | Factors `(C, P, R, O, E)` | Score | Decision | CLI exit |
+| :--- | :--- | :--- | :--- | :---: | :---: | :---: |
+| `clean` | npm | Documentation change only | `(0, 0, 0, 0, 0)` | 0 | `ALLOW` | 0 |
+| `review` | PyPI | New network call traced from the app | `(60, 0, 100, 0, 100)` | 51 | `WARN` | 0 |
+| `hook` | npm | New `install` hook (`package.json:5`) and repository change (`metadata.json:3`) | `(100, 20, 100, 0, 100)` | 70 | `BLOCK` | 1 |
+| `hook_fixed` | npm | Install hook removed, 1.0.1 → 1.0.2 | `(0, 0, 0, 0, 0)` | 0 | `ALLOW` | 0 |
+
+Each case compares `demo-lib` 1.0.0 → 1.0.1, except `hook_fixed`, which compares the flagged 1.0.1 with the corrected 1.0.2. Both of those versions list the same repository, so no provenance change is reported and the score is 0. Comparing the original 1.0.0 with 1.0.2 instead would score 15 `ALLOW`, because the repository changed between those versions.
 
 ## Setup and startup
 
@@ -28,6 +74,18 @@ For synthetic demonstrations, set `CHAINPROOF_SCAN_MODE=fixture` in `.env` and r
 To enable registry scans, build the local worker with `docker build -f Dockerfile.analyzer -t chainproof-analyzer:local .`, set `CHAINPROOF_REGISTRY_ENABLED=true` in real mode, and use the configured SQLite path. Submit an exact comparison to `POST /v1/registry-scans`. With Docker or its image unavailable, the API returns `503 DOCKER_UNAVAILABLE`.
 
 Set `CHAINPROOF_CORS_ORIGINS` to a JSON array of exact frontend origins, such as `["http://localhost:3000"]`. The default allows no cross-origin requests. Set `CHAINPROOF_ANALYSIS_TIMEOUT_SECONDS` to change the per-dependency analyzer deadline, which defaults to 10 seconds. Structured scan logs on stderr include the scan ID, stage, duration, and outcome.
+
+## Reviewer dashboard
+
+The dashboard needs Node 22.12 or newer. With the backend running, open a second terminal at the repository root.
+
+```sh
+cd web
+npm ci
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). Use `localhost`, not `127.0.0.1`, because the backend's example CORS setting matches the exact address. The dashboard calls `http://localhost:8000` by default. To use another backend, copy `web/.env.example` to `web/.env` and change `VITE_API_BASE_URL`. [Dashboard guide](web/README.md)
 
 ## CLI and artifacts
 
@@ -64,9 +122,51 @@ Commit regenerated contract files with changes to their source models or routes.
 
 `uv run --locked pytest tests/test_real_integration.py` exercises the actual analyzer and SQLite using locally generated inert npm and PyPI snapshots. It covers reachability, evidence, durable retrieval, exports, and failure handling.
 
+Run the dashboard checks from `web/`.
+
+```sh
+npm test
+npm run build
+```
+
 ## Release verification
 
-The controlled four-case demo passed in one backend instance and in the frontend browser test. The corrected case is `hook_fixed` at **0 ALLOW**, comparing `demo-lib` 1.0.1 → 1.0.2. GitHub Actions verified actual Docker isolation and both live registry comparisons on backend runtime commit `26f6ff7172cd62ae27044398ef3bed8188b0f8be`. Dashboard integrity rendering, the dependency-PR gate, and public deployment remain open. [Docker CI run](https://github.com/jeevan-9797/Token-Burners-/actions/runs/51058813560)
+- **Automated tests**: The backend suite has 261 tests and the dashboard has 25. The dashboard tests use mocked API responses and do not start a real browser or backend.
+- **Scripted browser checks**: The four demo cases passed in one-off Playwright runs against the real dashboard and backend. The scripts are not in this repository, and the checks do not run in CI. [Backend final report](docs/BACKEND_FINAL_REPORT.md)
+- **Docker and live registry checks**: GitHub Actions verified Docker isolation and both live registry comparisons on backend commit `26f6ff7172cd62ae27044398ef3bed8188b0f8be`. [Docker CI run](https://github.com/jeevan-9797/Token-Burners-/actions/runs/51058813560)
+
+Still open: a repeatable browser test, showing artifact integrity in the dashboard, the dependency pull-request gate, and public deployment.
+
+## Repository structure
+
+```text
+chainproof/
+├── analyzer/     # Static JS/Python parsers, diffing, reachability, explanations
+├── registry/     # Registry downloads, verification and Docker isolation
+├── services/     # Scan pipeline, SQLite report store, packaged demo cases
+├── schemas/      # Report and request models
+├── exports/      # JSON, SARIF 2.1.0 and Markdown exporters
+├── main.py       # FastAPI application entry point
+├── api.py        # API routes
+├── cli.py        # Command line
+├── delta.py      # Lockfile and pinned requirements diffing
+└── policy.py     # Scoring and decision rules
+contracts/        # JSON Schemas, OpenAPI document and example reports
+cases/            # CLI demo bundles
+docs/             # Contracts, runbooks and release reports
+scripts/          # Docker isolation verification
+tests/            # Backend tests
+web/              # React, TypeScript and Vite dashboard
+```
+
+## Security model and limitations
+
+- **No package execution**: Scanned packages are treated as read-only data. ChainProof does not install, import or execute their code.
+- **Pull-request gate is planned**: The repository does not yet have a workflow that scans dependency changes in pull requests. The existing **Verify registry isolation** workflow checks the Docker worker and two live comparisons.
+- **Local use only**: The API has no authentication. Keep it on a trusted or loopback network. [Release readiness](docs/RELEASE_READINESS.md)
+- **Honest scope**: Risk scores rank human review priority and do not estimate the probability of malware. Static reachability identifies a *possible* trigger path. The absence of a traced path does not prove safety, and the demo cases do not establish general detection accuracy.
+
+## Documentation
 
 - [API contract and synthetic examples](docs/API_CONTRACT.md)
 - [Analyzer and store interfaces and team handoff](docs/INTEGRATION_CONTRACT.md)

@@ -1,0 +1,46 @@
+{
+    "schema_version": "1.0",
+    "scan_id": "dbb076d9-b84f-49ad-8fb9-38c45da792ca",
+    "case_id": "review",
+    "synthetic": true,
+    "decision": "WARN",
+    "dependencies": [
+        {
+            "dependency": {
+                "package_id": "pypi:demo-lib",
+                "package": "demo-lib",
+                "ecosystem": "pypi",
+                "install_path": null,
+                "change": "upgrade",
+                "old": "1.0.0",
+                "new": "1.0.1"
+            },
+            "coverage": "complete",
+            "reachability": "call",
+            "factors": {
+                "C": 60,
+                "P": 0,
+                "R": 100,
+                "O": 0,
+                "E": 100
+            },
+            "score": 51,
+            "decision": "WARN",
+            "reasons": [
+                "REVIEW_SCORE"
+            ],
+            "evidence": [
+                {
+                    "path": "demo_lib/client.py",
+                    "line": 5,
+                    "message": "new network call via app/main.py -> demo_lib.fetch -> urllib.request.urlopen"
+                }
+            ],
+            "explanation": {
+                "summary": "This update introduces new network access (call: demo_lib/client.py:5; e1).",
+                "action": "Review evidence and coverage before approving the update.",
+                "source": "template"
+            }
+        }
+    ]
+}

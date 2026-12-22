@@ -1,0 +1,113 @@
+import type { DemoCase, ErrorBody, RegistryScanRequest, ScanReport } from "./types";
+
+const BASE = (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/+$/, "");
+const DEFAULT_TIMEOUT_MS = 30_000;
+// Registry scans download and analyze both versions before responding.
+const REGISTRY_TIMEOUT_MS = 120_000;
+
+/** Every failure becomes an ApiError. It never carries a verdict. */
+export class ApiError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    /** 0 when there was no usable HTTP response */
+    readonly status: number,
+    readonly details: ErrorBody["details"] = [],
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+const DECISIONS = ["ALLOW", "WARN", "BLOCK"];
+
+function isReport(value: unknown): value is ScanReport {
+  const report = value as ScanReport | null;
+  return (
+    typeof report === "object" &&
+    report !== null &&
+    typeof report.scan_id === "string" &&
+    DECISIONS.includes(report.decision) &&
+    Array.isArray(report.dependencies) &&
+    report.dependencies.every((item) => DECISIONS.includes(item?.decision))
+  );
+}
+
+async function request(
+  path: string,
+  init: RequestInit,
+  signal?: AbortSignal,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<unknown> {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  try {
+    const response = await fetch(BASE + path, {
+      ...init,
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    const text = await response.text();
+    let body: unknown = null;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      // Handled below as an unexpected response.
+    }
+    if (!response.ok) {
+      const error = body as Partial<ErrorBody> | null;
+      throw new ApiError(
+        error?.code ?? `HTTP_${response.status}`,
+        error?.message ?? "The server returned an unexpected error.",
+        response.status,
+        error?.details ?? [],
+      );
+    }
+    return body;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    // Cancelled by the caller: a newer request replaced this one. Ignore it in the UI.
+    if (signal?.aborted) throw new ApiError("CANCELLED", "Request cancelled.", 0);
+    if (timeout.aborted) throw new ApiError("CLIENT_TIMEOUT", "The request took too long.", 0);
+    throw new ApiError("NETWORK_ERROR", "Could not reach the ChainProof server.", 0);
+  }
+}
+
+function asReport(body: unknown): ScanReport {
+  if (!isReport(body)) {
+    throw new ApiError("INVALID_RESPONSE", "The server returned an unreadable report.", 0);
+  }
+  return body;
+}
+
+const post = (body: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export async function runDemoScan(caseId: DemoCase, signal?: AbortSignal) {
+  return asReport(await request("/v1/scans", post({ case_id: caseId }), signal));
+}
+
+export async function runRegistryScan(input: RegistryScanRequest, signal?: AbortSignal) {
+  return asReport(await request("/v1/registry-scans", post(input), signal, REGISTRY_TIMEOUT_MS));
+}
+
+export async function getScan(scanId: string, signal?: AbortSignal) {
+  return asReport(await request(`/v1/scans/${encodeURIComponent(scanId)}`, {}, signal));
+}
+
+/** Newest first. limit: 1 to 100. */
+export async function listScans(limit = 20, signal?: AbortSignal): Promise<ScanReport[]> {
+  const body = await request(`/v1/scans?limit=${limit}`, {}, signal);
+  if (!Array.isArray(body)) {
+    throw new ApiError("INVALID_RESPONSE", "The server returned an unreadable history.", 0);
+  }
+  return body.map(asReport);
+}
+
+export function downloadUrl(
+  scanId: string,
+  file: "report.json" | "report.sarif" | "comment.md",
+): string {
+  return `${BASE}/v1/scans/${encodeURIComponent(scanId)}/${file}`;
+}
