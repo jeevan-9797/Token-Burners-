@@ -33,7 +33,10 @@ def test_review_fixture_and_real_traced_call_agree():
     finally:
         service.close()
     contract = json.loads((ROOT / "contracts/review.json").read_bytes())
-    assert actual.model_dump(mode="json")["dependencies"] == fixture["dependencies"]
+    actual_fields = actual.model_dump(mode="json")["dependencies"][0]
+    mappings = actual_fields.pop("security_mappings")
+    assert any(mapping["identifier"] == "A03:2025" for mapping in mappings)
+    assert [actual_fields] == fixture["dependencies"]
     saved_fields = fixture["dependencies"][0].copy()
     assert saved_fields.pop("explanation")["source"] == "template"
     assert [saved_fields] == contract["dependencies"]

@@ -8,6 +8,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from chainproof.schemas.models import ErrorDetail, ErrorResponse
 from chainproof.services.scan import ScanError
+from chainproof.services.standards import integrity_failure_mapping
 
 logger = logging.getLogger(__name__)
 
@@ -54,9 +55,10 @@ def error_response(
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ScanError)
     async def handle_scan_error(_request: Request, exc: ScanError) -> JSONResponse:
-        return error_response(
-            SCAN_ERROR_STATUSES.get(exc.code, 500), ErrorResponse(code=exc.code, message=str(exc))
-        )
+        error = ErrorResponse(code=exc.code, message=str(exc))
+        if exc.code == "INTEGRITY_MISMATCH":
+            error.security_mappings = [integrity_failure_mapping()]
+        return error_response(SCAN_ERROR_STATUSES.get(exc.code, 500), error)
 
     @app.exception_handler(HTTPException)
     async def handle_http_error(_request: Request, exc: HTTPException) -> JSONResponse:

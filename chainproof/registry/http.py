@@ -65,7 +65,7 @@ class RegistryHTTP:
 
     @contextmanager
     def _open(
-        self, parts: SplitResult, deadline: float
+        self, parts: SplitResult, deadline: float, body: bytes | None = None
     ) -> Iterator[tuple[http.client.HTTPResponse, ssl.SSLSocket]]:
         def remaining() -> float:
             seconds = deadline - monotonic()
@@ -91,13 +91,14 @@ class RegistryHTTP:
                 timer.start()
                 connection.sock = sock
                 try:
+                    headers = {"Accept-Encoding": "identity", "User-Agent": "ChainProof/0.1"}
+                    if body is not None:
+                        headers["Content-Type"] = "application/json"
                     connection.request(
-                        "GET",
+                        "POST" if body is not None else "GET",
                         parts.path,
-                        headers={
-                            "Accept-Encoding": "identity",
-                            "User-Agent": "ChainProof/0.1",
-                        },
+                        body=body,
+                        headers=headers,
                     )
                     with connection.getresponse() as response:
                         yield response, sock
@@ -107,6 +108,22 @@ class RegistryHTTP:
 
     def get(self, url: str, hosts: frozenset[str], sink: BinaryIO, limit: int) -> str:
         """Stream one resource into a seekable sink, returning the final approved host."""
+        return self._read_url(url, hosts, sink, limit)
+
+    def post_json(
+        self, url: str, hosts: frozenset[str], sink: BinaryIO, limit: int, body: bytes
+    ) -> None:
+        self._read_url(url, hosts, sink, limit, body=body)
+
+    def _read_url(
+        self,
+        url: str,
+        hosts: frozenset[str],
+        sink: BinaryIO,
+        limit: int,
+        *,
+        body: bytes | None = None,
+    ) -> str:
         for attempt in range(self.retries + 1):
             sink.seek(0)
             sink.truncate()
@@ -115,8 +132,17 @@ class RegistryHTTP:
             try:
                 for _ in range(4):
                     parts = approved_url(current, hosts)
-                    with self._open(parts, deadline) as (response, sock):
+                    stream = (
+                        self._open(parts, deadline)
+                        if body is None
+                        else self._open(parts, deadline, body)
+                    )
+                    with stream as (response, sock):
                         if response.status in REDIRECTS:
+                            if body is not None:
+                                raise ScanError(
+                                    "UNSAFE_REGISTRY_URL", "JSON POST redirects are disabled."
+                                )
                             location = response.getheader("Location")
                             if not location or any(ord(char) <= 32 for char in location):
                                 raise ScanError(

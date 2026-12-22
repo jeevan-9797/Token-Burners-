@@ -1,5 +1,37 @@
 {
   "$defs": {
+    "AdvisoryLookup": {
+      "additionalProperties": false,
+      "properties": {
+        "advisories": {
+          "items": {
+            "$ref": "#/$defs/VulnerabilityAdvisory"
+          },
+          "title": "Advisories",
+          "type": "array"
+        },
+        "source": {
+          "const": "OSV",
+          "default": "OSV",
+          "title": "Source",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "complete",
+            "partial",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "AdvisoryLookup",
+      "type": "object"
+    },
     "ArtifactRecord": {
       "additionalProperties": false,
       "properties": {
@@ -56,6 +88,45 @@
         "source"
       ],
       "title": "ArtifactRecord",
+      "type": "object"
+    },
+    "CVSSSeverity": {
+      "additionalProperties": false,
+      "properties": {
+        "score": {
+          "maximum": 10,
+          "minimum": 0,
+          "title": "Score",
+          "type": "number"
+        },
+        "score_source": {
+          "const": "calculated_from_published_vector",
+          "title": "Score Source",
+          "type": "string"
+        },
+        "vector": {
+          "minLength": 1,
+          "title": "Vector",
+          "type": "string"
+        },
+        "version": {
+          "enum": [
+            "2.0",
+            "3.0",
+            "3.1",
+            "4.0"
+          ],
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "vector",
+        "score",
+        "score_source"
+      ],
+      "title": "CVSSSeverity",
       "type": "object"
     },
     "Change": {
@@ -177,6 +248,17 @@
     "DependencyReport": {
       "additionalProperties": false,
       "properties": {
+        "advisory_lookup": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdvisoryLookup"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "artifacts": {
           "anyOf": [
             {
@@ -267,6 +349,21 @@
           "minimum": 0,
           "title": "Score",
           "type": "integer"
+        },
+        "security_mappings": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/SecurityMapping"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Security Mappings"
         },
         "severity": {
           "anyOf": [
@@ -421,6 +518,133 @@
         "E"
       ],
       "title": "RiskFactors",
+      "type": "object"
+    },
+    "SecurityMapping": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "framework": {
+          "enum": [
+            "OWASP Top 10:2025",
+            "NIST CSF 2.0",
+            "NIST SSDF 1.1"
+          ],
+          "title": "Framework",
+          "type": "string"
+        },
+        "identifier": {
+          "minLength": 1,
+          "title": "Identifier",
+          "type": "string"
+        },
+        "justification": {
+          "minLength": 1,
+          "title": "Justification",
+          "type": "string"
+        },
+        "reference_url": {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Reference Url",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "implemented",
+            "partial"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "supporting_signals": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Supporting Signals",
+          "type": "array"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "framework",
+        "identifier",
+        "title",
+        "status",
+        "justification",
+        "reference_url",
+        "supporting_signals"
+      ],
+      "title": "SecurityMapping",
+      "type": "object"
+    },
+    "VulnerabilityAdvisory": {
+      "additionalProperties": false,
+      "properties": {
+        "advisory_id": {
+          "minLength": 1,
+          "title": "Advisory Id",
+          "type": "string"
+        },
+        "cve_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Cve Ids",
+          "type": "array"
+        },
+        "cvss": {
+          "items": {
+            "$ref": "#/$defs/CVSSSeverity"
+          },
+          "title": "Cvss",
+          "type": "array"
+        },
+        "ecosystem": {
+          "$ref": "#/$defs/Ecosystem"
+        },
+        "package": {
+          "minLength": 1,
+          "title": "Package",
+          "type": "string"
+        },
+        "reference_url": {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Reference Url",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "advisory_id",
+        "cve_ids",
+        "ecosystem",
+        "package",
+        "version",
+        "reference_url",
+        "cvss"
+      ],
+      "title": "VulnerabilityAdvisory",
       "type": "object"
     }
   },

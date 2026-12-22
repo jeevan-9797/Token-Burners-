@@ -13,6 +13,7 @@ from packaging.version import Version
 from pydantic import StringConstraints, model_validator
 
 from chainproof.config import Settings
+from chainproof.registry.advisories import OSVClient
 from chainproof.registry.client import RegistryClient, exact_identity
 from chainproof.registry.extraction import ArchiveLimits, extract_artifact
 from chainproof.registry.http import RegistryHTTP
@@ -133,7 +134,10 @@ class RegistryWorkflow:
             else DockerAnalyzer(settings.registry_worker_image, settings.analysis_timeout_seconds)
         )
         self.service = ScanService(
-            self.analyzer, store, analysis_timeout=settings.analysis_timeout_seconds + 10
+            self.analyzer,
+            store,
+            analysis_timeout=settings.analysis_timeout_seconds + 10,
+            advisory_lookup=OSVClient().lookup if settings.advisory_lookup_enabled else None,
         )
         self.limits = ArchiveLimits(total_bytes=settings.registry_extracted_bytes)
         self.max_dependencies = settings.registry_max_dependencies
