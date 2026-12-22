@@ -7,7 +7,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import tomllib
 from typing import Any
+
+from packaging.requirements import InvalidRequirement, Requirement
+
+from chainproof.schemas.models import Ecosystem
 
 LIFECYCLE_HOOKS: tuple[str, ...] = (
     "preinstall",
@@ -25,20 +30,22 @@ _EMAIL_SUFFIX_RE = re.compile(r"^(.*?)\s*<([^>]+)>\s*$")
 
 @dataclass(frozen=True)
 class HookRecord:
-    """Normalized npm lifecycle script hook without storing raw command text."""
+    """Normalized install/lifecycle hook without storing raw command text."""
 
     name: str
     line: int
     command_sha256: str
+    file: str = "package.json"
 
 
 @dataclass(frozen=True)
 class PackageManifestData:
-    """Parsed package.json metadata needed for hook and entry-point analysis."""
+    """Parsed manifest metadata needed for hook and entry-point analysis."""
 
     name: str | None = None
     hooks: dict[str, HookRecord] | None = None
     entry_files: tuple[str, ...] = ()
+    manifest_file: str = "package.json"
     malformed: bool = False
     missing: bool = False
     error_line: int | None = None
@@ -408,11 +415,138 @@ def parse_metadata(
     )
 
 
+def normalize_pypi_module_name(name: str) -> str:
+    """Normalize a PyPI distribution name to its canonical import module identifier."""
+    return re.sub(r"[-_.]+", "_", name.strip().lower())
+
+
+def _canonical_pypi_dist(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name.strip().lower())
+
+
+def _extract_toml_error_line(exc: tomllib.TOMLDecodeError) -> int | None:
+    match = re.search(r"at line (\d+)", str(exc))
+    if match:
+        line = int(match.group(1))
+        return line if line >= 1 else None
+    return 1
+
+
+def parse_pyproject_manifest(
+    root: Path | None, hooks: dict[str, HookRecord]
+) -> PackageManifestData:
+    """Parse optional pyproject.toml for package name and TOML validity."""
+    if root is None:
+        return PackageManifestData(hooks=dict(hooks), manifest_file="pyproject.toml")
+
+    raw_text, io_error = _safe_read_snapshot_file(root, "pyproject.toml")
+    if io_error:
+        return PackageManifestData(
+            hooks=dict(hooks), manifest_file="pyproject.toml", malformed=True
+        )
+    if raw_text is None:
+        return PackageManifestData(hooks=dict(hooks), manifest_file="pyproject.toml")
+
+    try:
+        data = tomllib.loads(raw_text.removeprefix("\ufeff"))
+    except tomllib.TOMLDecodeError as exc:
+        return PackageManifestData(
+            hooks=dict(hooks),
+            manifest_file="pyproject.toml",
+            malformed=True,
+            error_line=_extract_toml_error_line(exc),
+        )
+
+    pkg_name: str | None = None
+    project = data.get("project")
+    if isinstance(project, dict) and isinstance(project.get("name"), str):
+        stripped = project["name"].strip()
+        if stripped:
+            pkg_name = stripped
+
+    return PackageManifestData(
+        name=pkg_name,
+        hooks=dict(hooks),
+        manifest_file="pyproject.toml",
+    )
+
+
+def _req_names_from_items(items: Any) -> set[str]:
+    names: set[str] = set()
+    if not isinstance(items, list):
+        return names
+    for item in items:
+        if not isinstance(item, str):
+            continue
+        cleaned = item.strip()
+        if not cleaned or cleaned.startswith("#"):
+            continue
+        try:
+            req = Requirement(cleaned)
+            names.add(_canonical_pypi_dist(req.name))
+        except InvalidRequirement:
+            token = re.split(r"[\s\[;@<>=!~]+", cleaned, maxsplit=1)[0]
+            if token:
+                names.add(_canonical_pypi_dist(token))
+    return names
+
+
+def _req_names_from_file(app_root: Path, filename: str) -> set[str]:
+    text, err = _safe_read_snapshot_file(app_root, filename)
+    if text is None or err:
+        return set()
+    lines = [
+        line.split("#", 1)[0].strip()
+        for line in text.removeprefix("\ufeff").splitlines()
+    ]
+    return _req_names_from_items([line for line in lines if line and not line.startswith("-")])
+
+
+def _detect_pypi_dev_only(package_name: str, app_root: Path) -> bool:
+    target = _canonical_pypi_dist(package_name)
+    pyproject_text, pyproject_err = _safe_read_snapshot_file(app_root, "pyproject.toml")
+    if pyproject_text is not None and not pyproject_err:
+        try:
+            data = tomllib.loads(pyproject_text.removeprefix("\ufeff"))
+        except tomllib.TOMLDecodeError:
+            data = None
+        if isinstance(data, dict):
+            project = data.get("project")
+            prod_names: set[str] = set()
+            dev_names: set[str] = set()
+            if isinstance(project, dict):
+                prod_names.update(_req_names_from_items(project.get("dependencies")))
+                opt = project.get("optional-dependencies")
+                if isinstance(opt, dict):
+                    for grp, items in opt.items():
+                        grp_names = _req_names_from_items(items)
+                        if str(grp).lower() in {"dev", "test", "tests", "lint", "docs", "typing"}:
+                            dev_names.update(grp_names)
+                        else:
+                            prod_names.update(grp_names)
+            dep_groups = data.get("dependency-groups")
+            if isinstance(dep_groups, dict):
+                for items in dep_groups.values():
+                    dev_names.update(_req_names_from_items(items))
+            if target in dev_names and target not in prod_names:
+                return True
+
+    req_prod = _req_names_from_file(app_root, "requirements.txt")
+    req_dev = _req_names_from_file(app_root, "requirements-dev.txt") | _req_names_from_file(
+        app_root, "dev-requirements.txt"
+    )
+    if target in req_dev and target not in req_prod:
+        return True
+    return False
+
+
 def detect_dev_only_exposure(
     package_name: str,
     install_path: str | None,
     app_root: Path | None,
     new_metadata: MetadataData,
+    *,
+    ecosystem: Ecosystem = Ecosystem.NPM,
 ) -> bool:
     """Determine whether the analyzed dependency is dev-only rather than prod/CI exposed."""
     if new_metadata.dev_only is not None:
@@ -420,6 +554,9 @@ def detect_dev_only_exposure(
 
     if app_root is None:
         return False
+
+    if ecosystem == Ecosystem.PYPI:
+        return _detect_pypi_dev_only(package_name, app_root)
 
     lock_text, lock_err = _safe_read_snapshot_file(app_root, "package-lock.json")
     if lock_text is not None and not lock_err:

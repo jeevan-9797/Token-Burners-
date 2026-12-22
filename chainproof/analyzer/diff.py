@@ -13,11 +13,12 @@ FindingIdentity = tuple[str, str, str, str, str]
 
 @dataclass(frozen=True)
 class HookDiff:
-    """Added or modified npm lifecycle hook."""
+    """Added or modified install/lifecycle hook."""
 
     hook_name: str
     delta: Literal["added", "changed"]
     line: int
+    file: str = "package.json"
 
 
 @dataclass(frozen=True)
@@ -115,9 +116,23 @@ def diff_hooks(
     for hook_name, new_hook in sorted(new_hooks.items()):
         old_hook = old_hooks.get(hook_name)
         if old_hook is None:
-            diffs.append(HookDiff(hook_name=hook_name, delta="added", line=new_hook.line))
+            diffs.append(
+                HookDiff(
+                    hook_name=hook_name,
+                    delta="added",
+                    line=new_hook.line,
+                    file=new_hook.file,
+                )
+            )
         elif new_hook.command_sha256 != old_hook.command_sha256:
-            diffs.append(HookDiff(hook_name=hook_name, delta="changed", line=new_hook.line))
+            diffs.append(
+                HookDiff(
+                    hook_name=hook_name,
+                    delta="changed",
+                    line=new_hook.line,
+                    file=new_hook.file,
+                )
+            )
     return diffs
 
 

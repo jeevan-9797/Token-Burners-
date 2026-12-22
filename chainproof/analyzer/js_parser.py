@@ -1,18 +1,30 @@
 """Tree-sitter JavaScript static extractor for package and consumer AST analysis."""
 
-from dataclasses import dataclass, field
-import hashlib
-from pathlib import Path, PurePosixPath
-import re
-from urllib.parse import urlsplit
+from pathlib import Path
 
 import tree_sitter
 import tree_sitter_javascript
 
+from chainproof.analyzer._shared import (
+    DirectPackageCall,
+    Finding,
+    ImportBinding,
+    ParsedModule,
+    ReexportRef,
+    SKIP_DIRS,
+    SnapshotParseResult,
+    SymbolCall,
+    collect_snapshot_text_files,
+    is_long_encoded_literal as _is_long_encoded_literal,
+    match_credential_token as _match_credential_token,
+    sanitize_file_target as _sanitize_file_target,
+    sanitize_url_target as _sanitize_url_target,
+    short_hash as _short_hash,
+)
 from chainproof.policy import Capability
 
 JS_EXTENSIONS: frozenset[str] = frozenset({".js", ".mjs", ".cjs", ".jsx"})
-SKIP_DIRS: frozenset[str] = frozenset({".git", "__pycache__", "node_modules"})
+ParsedJsModule = ParsedModule
 
 _JS_LANGUAGE = tree_sitter.Language(tree_sitter_javascript.language())
 
@@ -35,105 +47,10 @@ _VM_EVAL_METHODS: frozenset[str] = frozenset(
     {"runInThisContext", "runInNewContext", "runInContext", "compileFunction"}
 )
 
-_CRED_PATH_RE = re.compile(
-    r"(?:(?:^|[/\\~])(\.ssh|\.aws|\.npmrc|\.pypirc|\.netrc|\.kube|\.env(?:\.[A-Za-z0-9_-]+)?)"
-    r"(?:$|[/\\]))|(/etc/passwd|/etc/shadow)(?:$|[/\\])"
-)
-_BASE64_RE = re.compile(r"^[A-Za-z0-9+/=_-]{40,}$")
-_HEX_RE = re.compile(r"^(?:0x)?[0-9a-fA-F]{32,}$")
-_HEX_ESCAPE_RE = re.compile(r"(?:\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}|\\u\{[0-9a-fA-F]+\})")
-
 _BUILTIN_NETWORK_MODULES: frozenset[str] = frozenset({"http", "https", "net", "tls", "dgram"})
 _THIRD_PARTY_NETWORK_MODULES: frozenset[str] = frozenset(
     {"axios", "got", "node-fetch", "undici"}
 )
-
-
-@dataclass(frozen=True)
-class Finding:
-    """Normalized static capability or obfuscation observation in a JS module."""
-
-    kind: str
-    file: str
-    line: int
-    enclosing_symbol: str
-    target_category: str
-    target_id: str
-    severity: int
-    capability: str | None = None
-    has_direct_encoded_arg: bool = False
-
-
-@dataclass(frozen=True)
-class ImportBinding:
-    """Static import or require reference inside a JS module."""
-
-    specifier: str
-    imported_name: str  # "*", "default", or named export
-    local_name: str | None
-    line: int
-
-
-@dataclass(frozen=True)
-class ExportTarget:
-    """Exported symbol mapping inside a JS module."""
-
-    export_name: str
-    local_symbol: str
-
-
-@dataclass(frozen=True)
-class ReexportRef:
-    """Re-export directive from another module specifier."""
-
-    export_name: str | None  # None for `export * from '...'`
-    source_specifier: str
-    source_name: str  # "*" or original export name
-
-
-@dataclass(frozen=True)
-class SymbolCall:
-    """Static call expression observed inside a module."""
-
-    caller_symbol: str
-    callee_base: str
-    callee_member: str | None
-    line: int
-
-
-@dataclass(frozen=True)
-class DirectPackageCall:
-    """Inline call directly on require('pkg') or require('pkg').method()."""
-
-    specifier: str
-    exported_name: str
-    line: int
-
-
-@dataclass
-class ParsedJsModule:
-    """Extracted static AST information for one JavaScript/JSX file."""
-
-    file: str
-    findings: list[Finding] = field(default_factory=list)
-    exports: dict[str, str] = field(default_factory=dict)
-    reexports: list[ReexportRef] = field(default_factory=list)
-    imports: list[ImportBinding] = field(default_factory=list)
-    calls: list[SymbolCall] = field(default_factory=list)
-    direct_package_calls: list[DirectPackageCall] = field(default_factory=list)
-    has_syntax_error: bool = False
-    has_dynamic_import: bool = False
-
-
-@dataclass
-class SnapshotParseResult:
-    """Aggregated parse output across all JS files in a directory."""
-
-    files_scanned: int = 0
-    modules: dict[str, ParsedJsModule] = field(default_factory=dict)
-    findings: list[Finding] = field(default_factory=list)
-    parse_errors: list[tuple[str, int | None, str]] = field(default_factory=list)
-    has_dynamic_import: bool = False
 
 
 def _make_parser() -> tree_sitter.Parser:
@@ -192,71 +109,6 @@ def _extract_static_fragments(node: tree_sitter.Node | None, source: bytes) -> l
 
 def _normalize_module_spec(spec: str) -> str:
     return spec.removeprefix("node:")
-
-
-def _short_hash(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()[:12]
-
-
-def _sanitize_url_target(raw_url: str) -> str | None:
-    """Extract only scheme://host[:port] from a URL literal, stripping credentials/paths."""
-    try:
-        parsed = urlsplit(raw_url.strip())
-    except ValueError:
-        return None
-    if parsed.scheme and parsed.hostname:
-        port = f":{parsed.port}" if parsed.port else ""
-        return f"{parsed.scheme.lower()}://{parsed.hostname.lower()}{port}"
-    return None
-
-
-def _sanitize_file_target(raw_path: str) -> str:
-    """Normalize a file write target without exposing absolute paths."""
-    normalized = raw_path.strip().replace("\\", "/")
-    if not normalized:
-        return "empty"
-    if (
-        normalized.startswith("/")
-        or ":" in normalized
-        or ".." in normalized.split("/")
-        or "/" in normalized
-    ):
-        return f"path_{_short_hash(normalized)}"
-    return normalized
-
-
-def _is_long_encoded_literal(raw_value: str, raw_source_text: str) -> bool:
-    if len(_HEX_ESCAPE_RE.findall(raw_source_text)) >= 8:
-        return True
-    candidate = raw_value.strip()
-    if len(candidate) < 32 or any(ch.isspace() for ch in candidate):
-        return False
-    if "." in candidate or ":" in candidate or "://" in candidate:
-        return False
-    if _HEX_RE.match(candidate):
-        body = candidate[2:] if candidate.lower().startswith("0x") else candidate
-        has_digit = any(ch.isdigit() for ch in body)
-        has_alpha = any(ch.isalpha() for ch in body)
-        return has_digit and has_alpha
-    if _BASE64_RE.match(candidate):
-        has_upper = any(ch.isupper() for ch in candidate)
-        has_lower = any(ch.islower() for ch in candidate)
-        has_digit = any(ch.isdigit() for ch in candidate)
-        has_b64_punct = any(ch in "+/=" for ch in candidate)
-        if "-" in candidate or "_" in candidate:
-            return has_upper and has_lower and has_digit
-        return (has_upper + has_lower + has_digit + has_b64_punct) >= 2
-    return False
-
-
-def _match_credential_token(text: str) -> str | None:
-    match = _CRED_PATH_RE.search(text)
-    if not match:
-        return None
-    token = match.group(1) or match.group(2)
-    if token and token.startswith(".env."):
-        return ".env"
-    return token
 
 
 def _member_chain(node: tree_sitter.Node | None, source: bytes) -> list[str] | None:
@@ -1117,67 +969,14 @@ def parse_js_directory(
 ) -> SnapshotParseResult:
     """Walk root safely and extract AST findings from all JS/JSX modules."""
     result = SnapshotParseResult()
-    if root is None or not root.is_dir():
-        return result
-
-    resolved_root = root.resolve()
-    candidates: list[tuple[str, Path]] = []
-
-    def walk_dir(directory: Path) -> None:
-        try:
-            entries = sorted(directory.iterdir(), key=lambda p: p.name)
-        except OSError:
-            rel = (
-                directory.resolve().relative_to(resolved_root).as_posix()
-                if directory != root
-                else "."
-            )
-            result.parse_errors.append(
-                (rel if rel != "." else "package.json", None, "unreadable directory")
-            )
-            return
-        for entry in entries:
-            if entry.is_symlink():
-                try:
-                    resolved_entry = entry.resolve()
-                    if not resolved_entry.is_relative_to(resolved_root):
-                        result.parse_errors.append(
-                            (entry.name, None, "unsafe symlink skipped")
-                        )
-                        continue
-                except OSError:
-                    result.parse_errors.append((entry.name, None, "unreadable symlink skipped"))
-                    continue
-            if entry.is_dir():
-                if entry.name in SKIP_DIRS and (entry.name != "node_modules" or skip_node_modules):
-                    continue
-                walk_dir(entry)
-            elif entry.is_file() and entry.suffix.lower() in JS_EXTENSIONS:
-                try:
-                    rel_path = entry.resolve().relative_to(resolved_root).as_posix()
-                except ValueError:
-                    result.parse_errors.append((entry.name, None, "unsafe path skipped"))
-                    continue
-                candidates.append((rel_path, entry))
-
-    walk_dir(root)
-    candidates.sort(key=lambda item: item[0])
-
-    for rel_path, file_path in candidates:
-        try:
-            raw_bytes = file_path.read_bytes()
-        except OSError:
-            result.parse_errors.append((rel_path, None, "unreadable javascript file"))
-            continue
-        if b"\x00" in raw_bytes:
-            result.parse_errors.append((rel_path, None, "binary javascript file"))
-            continue
-        try:
-            raw_bytes.decode("utf-8")
-        except UnicodeDecodeError:
-            result.parse_errors.append((rel_path, None, "non-utf8 javascript file"))
-            continue
-
+    loaded, errors = collect_snapshot_text_files(
+        root,
+        JS_EXTENSIONS,
+        skip_node_modules=skip_node_modules,
+        file_kind_label="javascript",
+    )
+    result.parse_errors.extend(errors)
+    for rel_path, raw_bytes in loaded:
         result.files_scanned += 1
         parsed = parse_js_source(rel_path, raw_bytes)
         result.modules[rel_path] = parsed

@@ -1,7 +1,7 @@
 """Risk factor computation, capability mapping, and safe evidence formatting."""
 
+from chainproof.analyzer._shared import Finding, SnapshotParseResult
 from chainproof.analyzer.diff import SnapshotDiffResult
-from chainproof.analyzer.js_parser import Finding, SnapshotParseResult
 from chainproof.analyzer.manifest import MetadataData, PackageManifestData
 from chainproof.analyzer.models import (
     AnalyzerResult,
@@ -79,9 +79,11 @@ def build_analyzer_result(
         obs = EvidenceObservation(
             id=next_id(),
             kind="hook",
-            file="package.json",
+            file=hook.file,
             line=hook.line,
-            path=("package.json", "scripts", hook.hook_name),
+            path=(hook.file, "scripts", hook.hook_name)
+            if hook.file == "package.json"
+            else (hook.file, hook.hook_name),
             delta=hook.delta,
             message=msg,
         )
@@ -109,19 +111,25 @@ def build_analyzer_result(
             )
             _add_unique_evidence(evidence, seen_evidence, obs.to_evidence_item())
 
-    # 3. JS AST capability findings.
+    # 3. Source AST capability findings.
     for cap_diff in diff.capability_diffs:
         finding = cap_diff.finding
         capability_score = max(capability_score, finding.severity)
         if finding.capability:
             capabilities.add(finding.capability)
         base_msg = _CATEGORY_MESSAGES.get(finding.target_category, "new package capability")
+        trace = reachability.call_traces.get((finding.file, finding.enclosing_symbol, finding.line))
+        obs_path = (
+            tuple(trace.split(" -> "))
+            if trace
+            else (finding.file, finding.enclosing_symbol, finding.target_id)
+        )
         obs = EvidenceObservation(
             id=next_id(),
             kind=finding.target_category,
             file=finding.file,
             line=finding.line,
-            path=(finding.file, finding.enclosing_symbol, finding.target_id),
+            path=obs_path,
             delta="added",
             message=_finding_message(finding, base_msg, reachability.call_traces),
         )
@@ -133,12 +141,20 @@ def build_analyzer_result(
         capabilities.add("NEW_DYNAMIC_EVAL_OBFUSCATION")
         for eval_diff in diff.paired_eval_diffs:
             finding = eval_diff.finding
+            trace = reachability.call_traces.get(
+                (finding.file, finding.enclosing_symbol, finding.line)
+            )
+            obs_path = (
+                tuple(trace.split(" -> "))
+                if trace
+                else (finding.file, finding.enclosing_symbol, finding.target_id)
+            )
             obs = EvidenceObservation(
                 id=next_id(),
                 kind="obfuscation",
                 file=finding.file,
                 line=finding.line,
-                path=(finding.file, finding.enclosing_symbol, finding.target_id),
+                path=obs_path,
                 delta="added",
                 message=_finding_message(
                     finding,
@@ -151,12 +167,20 @@ def build_analyzer_result(
         capabilities.add("NEW_ENCODED_PAYLOAD")
         for enc_diff in diff.encoded_diffs:
             finding = enc_diff.finding
+            trace = reachability.call_traces.get(
+                (finding.file, finding.enclosing_symbol, finding.line)
+            )
+            obs_path = (
+                tuple(trace.split(" -> "))
+                if trace
+                else (finding.file, finding.enclosing_symbol, finding.target_id)
+            )
             obs = EvidenceObservation(
                 id=next_id(),
                 kind="obfuscation",
                 file=finding.file,
                 line=finding.line,
-                path=(finding.file, finding.enclosing_symbol, finding.target_id),
+                path=obs_path,
                 delta="added",
                 message=_finding_message(
                     finding, "new encoded literal", reachability.call_traces
@@ -179,33 +203,35 @@ def build_analyzer_result(
         or reachability.reachability == Reachability.UNKNOWN
     )
 
+    new_mfile = new_manifest.manifest_file
+    old_mfile = old_manifest.manifest_file
     if new_manifest.malformed:
         _add_unique_evidence(
             evidence,
             seen_evidence,
             EvidenceItem(
-                path="package.json",
+                path=new_mfile,
                 line=new_manifest.error_line,
-                message="malformed package.json",
+                message=f"malformed {new_mfile}",
             ),
         )
     elif new_manifest.missing:
         _add_unique_evidence(
             evidence,
             seen_evidence,
-            EvidenceItem(path="package.json", line=None, message="missing package.json"),
+            EvidenceItem(path=new_mfile, line=None, message=f"missing {new_mfile}"),
         )
     elif has_old_root and old_manifest.malformed:
         _add_unique_evidence(
             evidence,
             seen_evidence,
-            EvidenceItem(path="package.json", line=None, message="malformed base package.json"),
+            EvidenceItem(path=old_mfile, line=None, message=f"malformed base {old_mfile}"),
         )
     elif has_old_root and old_manifest.missing:
         _add_unique_evidence(
             evidence,
             seen_evidence,
-            EvidenceItem(path="package.json", line=None, message="missing base package.json"),
+            EvidenceItem(path=old_mfile, line=None, message=f"missing base {old_mfile}"),
         )
 
     if new_metadata.malformed:

@@ -1,4 +1,4 @@
-"""Top-level static analyzer dispatcher across supported ecosystems."""
+"""Top-level static analyzer dispatcher across npm and PyPI ecosystems."""
 
 from chainproof.analyzer.diff import diff_snapshots
 from chainproof.analyzer.factors import build_analyzer_result
@@ -7,6 +7,7 @@ from chainproof.analyzer.manifest import (
     detect_dev_only_exposure,
     parse_metadata,
     parse_package_json,
+    parse_pyproject_manifest,
 )
 from chainproof.analyzer.models import (
     AnalysisMetadata,
@@ -15,7 +16,11 @@ from chainproof.analyzer.models import (
     ArtifactPair,
     Ecosystem,
 )
-from chainproof.analyzer.reachability import analyze_npm_reachability
+from chainproof.analyzer.py_parser import PythonSnapshotResult, parse_py_directory
+from chainproof.analyzer.reachability import (
+    analyze_npm_reachability,
+    analyze_pypi_reachability,
+)
 
 
 def analyze_npm(
@@ -57,6 +62,7 @@ def analyze_npm(
         install_path=pair.dependency.install_path,
         app_root=app.root,
         new_metadata=new_metadata,
+        ecosystem=Ecosystem.NPM,
     )
 
     return build_analyzer_result(
@@ -76,8 +82,57 @@ def analyze_npm(
 def analyze_pypi(
     pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
 ) -> AnalyzerResult:
-    """Stub dispatcher for Phase 3 PyPI/Python static analysis."""
-    raise NotImplementedError("PyPI static analyzer is scheduled for Phase 3.")
+    """Statically compare old and new PyPI dependency snapshots using stdlib ast."""
+    has_old_root = pair.old_root is not None
+
+    old_py = parse_py_directory(pair.old_root) if has_old_root else PythonSnapshotResult()
+    new_py = parse_py_directory(pair.new_root)
+
+    old_manifest = parse_pyproject_manifest(pair.old_root, old_py.hooks)
+    new_manifest = parse_pyproject_manifest(pair.new_root, new_py.hooks)
+
+    old_metadata = parse_metadata(pair.old_root, metadata.old, required=has_old_root)
+    new_metadata = parse_metadata(pair.new_root, metadata.new, required=True)
+
+    diff = diff_snapshots(
+        old_root=pair.old_root,
+        old_manifest=old_manifest,
+        new_manifest=new_manifest,
+        old_metadata=old_metadata,
+        new_metadata=new_metadata,
+        old_findings=old_py.parse_result.findings,
+        new_findings=new_py.parse_result.findings,
+    )
+
+    package_name = new_manifest.name or pair.dependency.package
+    reachability = analyze_pypi_reachability(
+        package_name=package_name,
+        new_manifest=new_manifest,
+        new_py=new_py.parse_result,
+        diff=diff,
+        app_root=app.root,
+    )
+
+    dev_only = detect_dev_only_exposure(
+        package_name=pair.dependency.package,
+        install_path=pair.dependency.install_path,
+        app_root=app.root,
+        new_metadata=new_metadata,
+        ecosystem=Ecosystem.PYPI,
+    )
+
+    return build_analyzer_result(
+        has_old_root=has_old_root,
+        diff=diff,
+        reachability=reachability,
+        old_manifest=old_manifest,
+        new_manifest=new_manifest,
+        old_metadata=old_metadata,
+        new_metadata=new_metadata,
+        old_js=old_py.parse_result,
+        new_js=new_py.parse_result,
+        dev_only=dev_only,
+    )
 
 
 def analyze(

@@ -201,7 +201,7 @@ def test_factor_domains_and_unknown_coverage_constraints():
         )
 
 
-def test_input_models_and_pypi_phase3_stub(tmp_path: Path):
+def test_input_models_and_full_ecosystem_dispatch(tmp_path: Path):
     old_root = tmp_path / "base"
     new_root = tmp_path / "head"
     app_root = tmp_path / "app"
@@ -249,5 +249,6 @@ def test_input_models_and_pypi_phase3_stub(tmp_path: Path):
         new="1.0.1",
     )
     pypi_pair = ArtifactPair(dependency=pypi_dep, old_root=old_root, new_root=new_root)
-    with pytest.raises(NotImplementedError):
-        analyze(pypi_pair, app, metadata)
+    pypi_result = analyze(pypi_pair, app, metadata)
+    assert pypi_result.factors.P == 20
+    assert ChainProofAnalyzer().analyze(pypi_pair, app, metadata) == pypi_result
