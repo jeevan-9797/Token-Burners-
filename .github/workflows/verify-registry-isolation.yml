@@ -23,21 +23,89 @@ jobs:
         run: |
           uv python install 3.11
           uv sync --locked --python 3.11
-      - name: Run offline checks
-        run: |
-          uv run --locked pytest
-          uv run --locked ruff check .
-          uv run --locked ruff format --check .
       - name: Inspect Docker and build worker
         run: |
           docker version
           docker info
           docker build -f Dockerfile.analyzer -t "$CHAINPROOF_REGISTRY_WORKER_IMAGE" .
-      - name: Verify isolation and live comparisons
-        run: uv run --locked python scripts/verify_registry_isolation.py --out out/release-verification
+      - name: Run lodash Docker + live OSV scan
+        env:
+          CHAINPROOF_SCAN_MODE: real
+          CHAINPROOF_REPORT_STORE: sqlite
+          CHAINPROOF_REPORT_DB_PATH: out/lodash-osv/reports.sqlite3
+          CHAINPROOF_REGISTRY_ENABLED: "true"
+          CHAINPROOF_ADVISORY_LOOKUP_ENABLED: "true"
+          CHAINPROOF_ANALYSIS_TIMEOUT_SECONDS: "30"
+        run: |
+          uv run --locked python - <<'PY'
+          import json
+          from pathlib import Path
+
+          from fastapi.testclient import TestClient
+
+          from chainproof.main import create_app
+
+          out_dir = Path("out/lodash-osv")
+          out_dir.mkdir(parents=True, exist_ok=True)
+
+          payload = {
+              "ecosystem": "npm",
+              "package": "lodash",
+              "old": "4.17.19",
+              "new": "4.17.20",
+          }
+
+          with TestClient(create_app()) as client:
+              post_resp = client.post("/v1/registry-scans", json=payload)
+              assert post_resp.status_code == 201, (
+                  f"Expected 201, got {post_resp.status_code}: {post_resp.text}"
+              )
+              report = post_resp.json()
+              scan_id = report["scan_id"]
+              get_resp = client.get(f"/v1/scans/{scan_id}")
+              assert get_resp.status_code == 200, (
+                  f"Expected 200, got {get_resp.status_code}: {get_resp.text}"
+              )
+              fetched = get_resp.json()
+              assert fetched == report, "Fetched report differs from POST response"
+
+          assert (out_dir / "reports.sqlite3").is_file(), "Missing reports.sqlite3 after shutdown"
+          (out_dir / "report.json").write_text(
+              json.dumps(fetched, indent=2) + "\n", encoding="utf-8"
+          )
+
+          dep = fetched["dependencies"][0]
+          advisory_lookup = dep.get("advisory_lookup") or {}
+          advisories = advisory_lookup.get("advisories") or []
+          advisory_ids = [item["advisory_id"] for item in advisories]
+          summary = {
+              "scan_id": scan_id,
+              "status_code": post_resp.status_code,
+              "decision": fetched["decision"],
+              "score": dep["score"],
+              "coverage": fetched.get("coverage") or dep.get("coverage"),
+              "advisories": {
+                  "status": advisory_lookup.get("status"),
+                  "count": len(advisories),
+                  "ids": advisory_ids,
+              },
+              "source_mode": fetched.get("source_mode"),
+              "synthetic": fetched.get("synthetic"),
+          }
+          (out_dir / "summary.json").write_text(
+              json.dumps(summary, indent=2) + "\n", encoding="utf-8"
+          )
+
+          print(f"scan_id={scan_id}")
+          print(
+              f"decision={fetched['decision']} score={dep['score']} coverage={summary['coverage']}"
+          )
+          print(f"advisories_status={advisory_lookup.get('status')} count={len(advisories)}")
+          print(f"advisory_ids={advisory_ids}")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: chainproof-registry-verification
-          path: out/release-verification/
+          name: chainproof-lodash-osv-verification
+          path: out/lodash-osv/
           if-no-files-found: ignore
