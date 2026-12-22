@@ -1,5 +1,6 @@
 """Static dependency analyzer package for ChainProof."""
 
+from chainproof.analyzer.engine import analyze as _analyze
 from chainproof.analyzer.models import (
     AnalysisMetadata,
     Analyzer,
@@ -23,7 +24,7 @@ def analyze(
     pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
 ) -> AnalyzerResult:
     """Statically analyze a dependency artifact pair without executing package code."""
-    raise NotImplementedError("Static analyzer pipeline is scheduled for Phase 2.")
+    return _analyze(pair, app, metadata)
 
 
 class ChainProofAnalyzer:

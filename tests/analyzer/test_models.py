@@ -201,10 +201,22 @@ def test_factor_domains_and_unknown_coverage_constraints():
         )
 
 
-def test_input_models_and_phase1_entrypoint_stub(tmp_path: Path):
+def test_input_models_and_pypi_phase3_stub(tmp_path: Path):
     old_root = tmp_path / "base"
     new_root = tmp_path / "head"
     app_root = tmp_path / "app"
+    old_root.mkdir()
+    new_root.mkdir()
+    app_root.mkdir()
+    (old_root / "package.json").write_text(
+        '{"name": "demo-lib", "version": "1.0.0"}', encoding="utf-8"
+    )
+    (new_root / "package.json").write_text(
+        '{"name": "demo-lib", "version": "1.0.1"}', encoding="utf-8"
+    )
+    (old_root / "metadata.json").write_text('{"repository": "example/base"}', encoding="utf-8")
+    (new_root / "metadata.json").write_text('{"repository": "example/head"}', encoding="utf-8")
+
     dependency = DependencyChange(
         package_id="npm:demo-lib",
         package="demo-lib",
@@ -223,8 +235,19 @@ def test_input_models_and_phase1_entrypoint_stub(tmp_path: Path):
     bundled = AnalyzerInput(pair=pair, app=app, metadata=metadata)
     assert bundled.pair.dependency.package == "demo-lib"
 
-    with pytest.raises(NotImplementedError):
-        analyze(pair, app, metadata)
+    npm_result = analyze(pair, app, metadata)
+    assert npm_result.factors.P == 20
+    assert ChainProofAnalyzer().analyze(pair, app, metadata) == npm_result
 
+    pypi_dep = DependencyChange(
+        package_id="pypi:demo-lib",
+        package="demo-lib",
+        ecosystem=Ecosystem.PYPI,
+        install_path=None,
+        change=Change.UPGRADE,
+        old="1.0.0",
+        new="1.0.1",
+    )
+    pypi_pair = ArtifactPair(dependency=pypi_dep, old_root=old_root, new_root=new_root)
     with pytest.raises(NotImplementedError):
-        ChainProofAnalyzer().analyze(pair, app, metadata)
+        analyze(pypi_pair, app, metadata)

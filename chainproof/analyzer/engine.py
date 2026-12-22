@@ -1,0 +1,92 @@
+"""Top-level static analyzer dispatcher across supported ecosystems."""
+
+from chainproof.analyzer.diff import diff_snapshots
+from chainproof.analyzer.factors import build_analyzer_result
+from chainproof.analyzer.js_parser import SnapshotParseResult, parse_js_directory
+from chainproof.analyzer.manifest import (
+    detect_dev_only_exposure,
+    parse_metadata,
+    parse_package_json,
+)
+from chainproof.analyzer.models import (
+    AnalysisMetadata,
+    AnalyzerResult,
+    ApplicationContext,
+    ArtifactPair,
+    Ecosystem,
+)
+from chainproof.analyzer.reachability import analyze_npm_reachability
+
+
+def analyze_npm(
+    pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
+) -> AnalyzerResult:
+    """Statically compare old and new npm dependency snapshots."""
+    has_old_root = pair.old_root is not None
+
+    old_manifest = parse_package_json(pair.old_root, required=has_old_root)
+    new_manifest = parse_package_json(pair.new_root, required=True)
+
+    old_metadata = parse_metadata(pair.old_root, metadata.old, required=has_old_root)
+    new_metadata = parse_metadata(pair.new_root, metadata.new, required=True)
+
+    old_js = parse_js_directory(pair.old_root) if has_old_root else SnapshotParseResult()
+    new_js = parse_js_directory(pair.new_root)
+
+    diff = diff_snapshots(
+        old_root=pair.old_root,
+        old_manifest=old_manifest,
+        new_manifest=new_manifest,
+        old_metadata=old_metadata,
+        new_metadata=new_metadata,
+        old_findings=old_js.findings,
+        new_findings=new_js.findings,
+    )
+
+    package_name = new_manifest.name or pair.dependency.package
+    reachability = analyze_npm_reachability(
+        package_name=package_name,
+        new_manifest=new_manifest,
+        new_js=new_js,
+        diff=diff,
+        app_root=app.root,
+    )
+
+    dev_only = detect_dev_only_exposure(
+        package_name=pair.dependency.package,
+        install_path=pair.dependency.install_path,
+        app_root=app.root,
+        new_metadata=new_metadata,
+    )
+
+    return build_analyzer_result(
+        has_old_root=has_old_root,
+        diff=diff,
+        reachability=reachability,
+        old_manifest=old_manifest,
+        new_manifest=new_manifest,
+        old_metadata=old_metadata,
+        new_metadata=new_metadata,
+        old_js=old_js,
+        new_js=new_js,
+        dev_only=dev_only,
+    )
+
+
+def analyze_pypi(
+    pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
+) -> AnalyzerResult:
+    """Stub dispatcher for Phase 3 PyPI/Python static analysis."""
+    raise NotImplementedError("PyPI static analyzer is scheduled for Phase 3.")
+
+
+def analyze(
+    pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
+) -> AnalyzerResult:
+    """Dispatch static dependency analysis by ecosystem without executing package code."""
+    ecosystem = pair.dependency.ecosystem
+    if ecosystem == Ecosystem.NPM:
+        return analyze_npm(pair, app, metadata)
+    if ecosystem == Ecosystem.PYPI:
+        return analyze_pypi(pair, app, metadata)
+    raise ValueError(f"Unsupported ecosystem: {ecosystem}")
