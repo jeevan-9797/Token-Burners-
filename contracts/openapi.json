@@ -147,6 +147,33 @@
         "title": "DependencyChange",
         "type": "object"
       },
+      "DependencyExplanation": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "minLength": 1,
+            "title": "Action",
+            "type": "string"
+          },
+          "source": {
+            "const": "template",
+            "title": "Source",
+            "type": "string"
+          },
+          "summary": {
+            "minLength": 1,
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "summary",
+          "action",
+          "source"
+        ],
+        "title": "DependencyExplanation",
+        "type": "object"
+      },
       "DependencyReport": {
         "additionalProperties": false,
         "properties": {
@@ -179,6 +206,16 @@
             },
             "title": "Evidence",
             "type": "array"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DependencyExplanation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "factors": {
             "$ref": "#/components/schemas/RiskFactors"
@@ -563,7 +600,8 @@
         "properties": {
           "case_id": {
             "examples": [
-              "hook"
+              "hook",
+              "hook_fixed"
             ],
             "pattern": "^[a-z][a-z0-9_-]{0,63}$",
             "title": "Case Id",

@@ -34,7 +34,9 @@ def test_review_fixture_and_real_traced_call_agree():
         service.close()
     contract = json.loads((ROOT / "contracts/review.json").read_bytes())
     assert actual.model_dump(mode="json")["dependencies"] == fixture["dependencies"]
-    assert fixture["dependencies"] == contract["dependencies"]
+    saved_fields = fixture["dependencies"][0].copy()
+    assert saved_fields.pop("explanation")["source"] == "template"
+    assert [saved_fields] == contract["dependencies"]
     dependency = actual.dependencies[0]
     assert dependency.coverage == "complete" and dependency.reachability == "call"
     assert dependency.factors.R == 100

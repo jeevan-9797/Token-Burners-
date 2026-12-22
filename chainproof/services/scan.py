@@ -22,6 +22,7 @@ from chainproof.schemas.models import (
     Coverage,
     Decision,
     DependencyChange,
+    DependencyExplanation,
     Ecosystem,
     NonEmpty,
     PackageId,
@@ -37,11 +38,23 @@ from chainproof.services.interfaces import (
 )
 
 logger = logging.getLogger(__name__)
-REGISTRY_GUIDANCE = {
+DECISION_GUIDANCE = {
     Decision.ALLOW: ("note", "Continue normal dependency review and monitoring."),
     Decision.WARN: ("warning", "Review evidence and coverage before approving the update."),
     Decision.BLOCK: ("error", "Hold the update and review the evidence with a maintainer."),
 }
+
+
+def _explanation_summary(analysis: AnalyzerResult) -> str:
+    from chainproof.analyzer.explain import EvidenceRef, build_template_explanation
+
+    refs = []
+    for index, item in enumerate(analysis.evidence[:5], start=1):
+        label = f"{item.path}:{item.line}" if item.line is not None else item.path
+        if item.lifecycle_hook is not None:
+            label = f"{label} ({item.lifecycle_hook})"
+        refs.append(EvidenceRef(id=f"e{index}", path=item.path, line=item.line, label=label))
+    return build_template_explanation(analysis, evidence_refs=refs).summary
 
 
 class SourceSnapshot(ContractModel):
@@ -194,6 +207,7 @@ class ScanService:
                 raise ScanError("SCAN_LIMIT", "The scan exceeds the dependency change limit.")
 
         reports = []
+        analyses = []
         app = ApplicationContext(root=bundle.app_root)
         for change in delta.changes:
             with ExitStack() as resources:
@@ -233,8 +247,9 @@ class ScanService:
                             for snapshot in (old, new)
                             if snapshot is not None and snapshot.artifact is not None
                         ]
-                        report.severity, report.remediation = REGISTRY_GUIDANCE[report.decision]
+                        report.severity, report.remediation = DECISION_GUIDANCE[report.decision]
                     reports.append(report)
+                    analyses.append(analysis)
 
         with scan_stage(scan_id, "aggregate"):
             coverage = (
@@ -243,16 +258,23 @@ class ScanService:
                 or any(item.coverage == Coverage.PARTIAL for item in reports)
                 else Coverage.COMPLETE
             )
+            decision = aggregate_decision(reports, coverage=delta.coverage)
             report = ScanReport(
                 schema_version="1.0",
                 scan_id=scan_id,
                 case_id=bundle.case_id,
                 synthetic=self.synthetic,
-                decision=aggregate_decision(reports, coverage=delta.coverage),
+                decision=decision,
                 dependencies=reports,
                 source_mode="registry" if resolver is not None else None,
                 coverage=coverage if resolver is not None else None,
             )
+        with scan_stage(scan_id, "explain"):
+            _, action = DECISION_GUIDANCE[report.decision]
+            for dependency_report, analysis in zip(report.dependencies, analyses, strict=True):
+                dependency_report.explanation = DependencyExplanation(
+                    summary=_explanation_summary(analysis), action=action, source="template"
+                )
         with scan_stage(scan_id, "persist"):
             try:
                 self._store().save(report)

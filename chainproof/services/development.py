@@ -10,7 +10,12 @@ from chainproof.services.interfaces import AnalysisMetadata, ApplicationContext,
 from chainproof.services.scan import ScanBundle, ScanService, SourceSnapshot
 
 DEMO_ROOT = Path(__file__).resolve().parent / "demo_cases"
-DEMO_ECOSYSTEMS = {"clean": Ecosystem.NPM, "review": Ecosystem.PYPI, "hook": Ecosystem.NPM}
+DEMO_ECOSYSTEMS = {
+    "clean": Ecosystem.NPM,
+    "review": Ecosystem.PYPI,
+    "hook": Ecosystem.NPM,
+    "hook_fixed": Ecosystem.NPM,
+}
 
 
 def demo_bundle(case_id: str) -> ScanBundle | None:
@@ -19,6 +24,12 @@ def demo_bundle(case_id: str) -> ScanBundle | None:
         return None
     case_root = DEMO_ROOT / case_id
     install_path = "node_modules/demo-lib" if ecosystem == Ecosystem.NPM else None
+    if case_id == "hook_fixed":
+        base_root, base_version = DEMO_ROOT / "hook" / "head", "1.0.1"
+        head_version = "1.0.2"
+    else:
+        base_root, base_version = case_root / "base", "1.0.0"
+        head_version = "1.0.1"
 
     def manifest(version: str) -> str:
         if install_path is None:
@@ -28,23 +39,23 @@ def demo_bundle(case_id: str) -> ScanBundle | None:
     return ScanBundle(
         case_id=case_id,
         ecosystem=ecosystem,
-        base_manifest=manifest("1.0.0"),
-        head_manifest=manifest("1.0.1"),
+        base_manifest=manifest(base_version),
+        head_manifest=manifest(head_version),
         app_root=case_root / "app" if case_id == "review" else None,
         snapshots=tuple(
             SourceSnapshot(
                 package_id=f"{ecosystem.value}:demo-lib",
                 install_path=install_path,
                 version=version,
-                root=case_root / side,
+                root=root,
             )
-            for side, version in (("base", "1.0.0"), ("head", "1.0.1"))
+            for root, version in ((base_root, base_version), (case_root / "head", head_version))
         ),
     )
 
 
 class FixtureAnalyzer:
-    """Return controlled observations from the packaged synthetic snapshots."""
+    """Serve controlled demo observations and analyze the corrected local snapshot."""
 
     def analyze(
         self, pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
@@ -62,6 +73,10 @@ class FixtureAnalyzer:
             or (change.package_id, change.install_path, change.new) != new.key
         ):
             raise ValueError("Unrecognized synthetic snapshots")
+        if case_id == "hook_fixed":
+            from chainproof.analyzer import ChainProofAnalyzer
+
+            return ChainProofAnalyzer().analyze(pair, app, metadata)
         return AnalyzerResult.model_validate_json((new.root / "analysis.json").read_bytes())
 
 

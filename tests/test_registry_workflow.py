@@ -74,6 +74,11 @@ def emulated_worker(monkeypatch):
     """Replace Docker transport in tests only; run the actual worker logic on inert archives."""
     roots = []
 
+    def reject_reanalysis(*args, **kwargs):
+        pytest.fail("Registry explanations must use the worker's existing analyzer result")
+
+    monkeypatch.setattr("chainproof.analyzer.explain.analyze_detailed", reject_reanalysis)
+
     def command(args, payload, timeout, limit=isolation.OUTPUT_LIMIT):
         if "inspect" in args:
             return 0, b"sha256:mocked-test-image"
@@ -126,11 +131,14 @@ def test_registry_api_real_analysis_with_mocked_transport(
         assert len(dependency["artifacts"]) == count
         assert {item["integrity"] for item in dependency["artifacts"]} == {"verified"}
         assert dependency["dependency"]["old"] == old
+        assert dependency["explanation"]["source"] == "template"
+        assert dependency["explanation"]["summary"]
         if decision == "BLOCK":
             assert dependency["score"] == 70
             assert dependency["new_capabilities"] == ["NEW_HOOK"]
             assert "exit 23" not in response.text
         assert len(inert_registry) == 2 * count
+        assert len(emulated_worker) == 1
         assert not emulated_worker[0].exists()
     with TestClient(create_app(registry_settings)) as client:
         path = f"/v1/scans/{report['scan_id']}"
@@ -182,6 +190,10 @@ def test_registry_cli_batch_same_policy_as_api(
     assert {file.name for file in out.iterdir()} == {"report.json", "report.sarif", "comment.md"}
     cli = json.loads((out / "report.json").read_bytes())
     assert cli["decision"] == "BLOCK" and len(cli["dependencies"]) == 2
+    assert cli["dependencies"][1]["decision"] == "ALLOW"
+    assert {item["explanation"]["action"] for item in cli["dependencies"]} == {
+        "Hold the update and review the evidence with a maintainer."
+    }
     with TestClient(create_app(registry_settings)) as client:
         assert client.get(f"/v1/scans/{cli['scan_id']}").json() == cli
         api = client.post(

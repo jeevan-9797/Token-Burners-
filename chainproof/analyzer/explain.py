@@ -397,10 +397,14 @@ def build_template_explanation(
             f"{partial_clause} ({grounding})."
         )
         action = "Verify the package provenance change before merging."
-    else:
+    elif is_partial:
         detail = f" ({grounding})" if grounding else ""
         summary = f"Analysis coverage is partial and requires manual review{detail}."
         action = "Review the partial analysis diagnostics manually before merging."
+    else:
+        detail = f" ({grounding})" if grounding else ""
+        summary = f"The analyzer reported additional findings for this update{detail}."
+        action = "Review the findings before merging."
 
     return ExplanationResult(
         summary=summary,

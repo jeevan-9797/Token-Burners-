@@ -57,7 +57,7 @@ class Change(StrEnum):
 
 
 class ScanRequest(ContractModel):
-    case_id: CaseId = Field(examples=["hook"])
+    case_id: CaseId = Field(examples=["hook", "hook_fixed"])
 
 
 class DependencyChange(ContractModel):
@@ -151,6 +151,12 @@ class ArtifactRecord(ContractModel):
     source: Literal["registry.npmjs.org", "files.pythonhosted.org"]
 
 
+class DependencyExplanation(ContractModel):
+    summary: NonEmpty
+    action: NonEmpty
+    source: Literal["template"]
+
+
 class DependencyReport(ContractModel):
     dependency: DependencyChange
     coverage: Coverage
@@ -166,6 +172,7 @@ class DependencyReport(ContractModel):
         default=None, exclude_if=lambda v: v is None
     )
     remediation: NonEmpty | None = Field(default=None, exclude_if=lambda v: v is None)
+    explanation: DependencyExplanation | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ScanReport(ContractModel):

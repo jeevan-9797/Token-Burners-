@@ -17,17 +17,47 @@ Send `Content-Type: application/json` and a body such as `{"case_id":"hook"}`. `
 
 In configured real mode, post a case ID registered in the server-side catalog. The backend analyzes the prepared snapshots, persists the report in SQLite, and sets `synthetic: false`. The same scan IDs are available after restart when the server reuses the database. Duplicate scan IDs and failed transactions return `503 STORE_UNAVAILABLE`.
 
-Enable fixture mode via `CHAINPROOF_SCAN_MODE=fixture` to use `clean`, `review`, and `hook`. Display a synthetic badge whenever `synthetic` is true. History is per process in fixture mode. Configure `CHAINPROOF_CORS_ORIGINS` with the frontend's exact origin, including scheme and port.
+Enable fixture mode via `CHAINPROOF_SCAN_MODE=fixture` to use `clean`, `review`, `hook`, and `hook_fixed`. The correction compares the flagged npm `demo-lib` version 1.0.1 with version 1.0.2, which removes the install script and retains the same repository metadata. The static analyzer and policy engine compute the result from these packaged snapshots. Display a synthetic badge for all four cases. History is per process in fixture mode.
 
 ## Registry scans
 
-Use real mode, configured SQLite, a local Docker analyzer image, and `CHAINPROOF_REGISTRY_ENABLED=true`. This endpoint accepts an ecosystem, a package name, and exact old and new versions. Set `old` to null or omit it for an addition. The server normalizes PyPI distribution names. The request has no URL, filesystem path, or consumer source fields.
+Use `CHAINPROOF_SCAN_MODE=real`, configured SQLite, a local Docker analyzer image, and `CHAINPROOF_REGISTRY_ENABLED=true`. Send `POST /v1/registry-scans` with `Content-Type: application/json` and these fields.
+
+| Request field | Contract |
+| --- | --- |
+| `ecosystem` | Required. `npm` or `pypi`. |
+| `package` | Required. Registry package name, including scope for scoped npm packages. The server normalizes PyPI distribution names. |
+| `old` | Exact base version string, or `null` for an addition. Omission also means addition. |
+| `new` | Required exact target version string. Ranges and tags such as `latest` return `422`. |
+
+The request allows only these fields.
 
 ```json
 {"ecosystem":"npm","package":"is-number","old":"6.0.0","new":"7.0.0"}
 ```
 
-Poll or download the saved report through the existing ID routes after a successful response. The additive registry report fields are `source_mode: "registry"`, scan `coverage`, and per-dependency `new_capabilities`, `artifacts`, `severity`, and `remediation`. Older reports can omit these fields. Use `synthetic` to identify fixtures. Reports with neither the fixture flag nor a registry mode marker come from prepared snapshots.
+The request is synchronous. HTTP `201` returns the saved `ScanReport` for ALLOW, WARN, and BLOCK. Its top-level fields are `schema_version: "1.0"`, `scan_id`, `case_id: "registry"`, `synthetic: false`, `source_mode: "registry"`, `coverage`, `decision`, and `dependencies`. A single-package comparison normally returns one dependency. A completed comparison can have an empty `dependencies` array when the delta yields no resolved changes.
+
+Each dependency entry includes `dependency` (package identity, `old`, `new`, and change kind), `coverage`, `reachability`, `factors`, `score`, `decision`, `reasons`, and `evidence`. Registry entries also include `new_capabilities`, `severity`, `remediation`, and `artifacts`. Artifact records identify the exact version, `sha256`, `integrity`, `verified_against`, and `source` host. For an addition, the artifact list contains the new version only. See the [report schema](../contracts/report.schema.json) for complete field definitions.
+
+## Frontend integration
+
+1. Configure `CHAINPROOF_CORS_ORIGINS` as a JSON array containing the UI's exact origin, including scheme and port. Point the UI's API base URL at the running backend.
+2. For the demo selector send `POST /v1/scans` with `{"case_id":"hook"}`. The corrected re-scan button sends `{"case_id":"hook_fixed"}` to the same endpoint. Use the registry endpoint for the exact comparison form.
+3. On `201`, render the returned scan and dependency decisions and keep `scan_id`. Use `GET /v1/scans/{id}` for the detail page and `GET /v1/scans/{id}/report.json` for the JSON download. Render other statuses as an `ErrorResponse`, including `503 DOCKER_UNAVAILABLE`. A technical failure has no scan decision.
+4. Treat `dependency.explanation` as optional on each item of `report.dependencies`. Render `summary` and `action` as plain text. An older report can omit the explanation. Display the policy badge using `decision`.
+
+```json
+{
+  "summary": "No new capabilities or provenance changes were detected.",
+  "action": "Continue normal dependency review and monitoring.",
+  "source": "template"
+}
+```
+
+The template summarizes the dependency's existing validated analyzer results. The action follows the final scan decision, including on a dependency whose own decision differs. The backend stores this object with the report. For source badges, use `synthetic: true` for fixtures and `source_mode: "registry"` for registry scans. Other reports represent prepared local snapshots.
+
+## Registry errors
 
 Registry-specific errors use the same envelope.
 
@@ -71,6 +101,7 @@ These synthetic fixtures for local development and tests set `synthetic` to `tru
 | [hook](../contracts/hook.json) | 70 BLOCK |
 | [clean](../contracts/clean.json) | 0 ALLOW |
 | [review](../contracts/review.json) | 51 WARN |
+| `hook_fixed` | ALLOW computed from the corrected snapshots |
 
 The [report schema](../contracts/report.schema.json) covers the complete report and nested dependency, factor, and evidence models. Enums are case-sensitive.
 
@@ -82,7 +113,7 @@ The [report schema](../contracts/report.schema.json) covers the complete report 
 | Reachability | `install`, `call`, `import`, `none`, `unknown` |
 | Change | `upgrade`, `downgrade`, `added` |
 
-Risk factors `C`, `P`, `R`, `O`, `E` and the dependency score are integers from 0 to 100. The factors represent dangerous capability, provenance anomaly, reachability, obfuscation, and exposure. Phase 2 changes the meaning of `E` from evidence confidence to exposure. The report wire keys and types are unchanged.
+Risk factors `C`, `P`, `R`, `O`, `E` and the dependency score are integers from 0 to 100. The factors represent dangerous capability, provenance anomaly, reachability, obfuscation, and exposure. Phase 2 changes the meaning of `E` from evidence confidence to exposure.
 
 The review fixture mirrors the packaged PyPI snapshot and consumer call to `urllib.request.urlopen`. It has complete coverage and call reachability. Its factors are `C=60, P=0, R=100, O=0, E=100` and yield exactly `51 WARN`.
 

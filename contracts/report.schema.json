@@ -147,6 +147,33 @@
       "title": "DependencyChange",
       "type": "object"
     },
+    "DependencyExplanation": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "minLength": 1,
+          "title": "Action",
+          "type": "string"
+        },
+        "source": {
+          "const": "template",
+          "title": "Source",
+          "type": "string"
+        },
+        "summary": {
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary",
+        "action",
+        "source"
+      ],
+      "title": "DependencyExplanation",
+      "type": "object"
+    },
     "DependencyReport": {
       "additionalProperties": false,
       "properties": {
@@ -180,6 +207,17 @@
           },
           "title": "Evidence",
           "type": "array"
+        },
+        "explanation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DependencyExplanation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "factors": {
           "$ref": "#/$defs/RiskFactors"
