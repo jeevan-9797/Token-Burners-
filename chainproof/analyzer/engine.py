@@ -1,7 +1,7 @@
 """Top-level static analyzer dispatcher across npm and PyPI ecosystems."""
 
 from chainproof.analyzer.diff import diff_snapshots
-from chainproof.analyzer.factors import build_analyzer_result
+from chainproof.analyzer.factors import build_detailed_result
 from chainproof.analyzer.js_parser import SnapshotParseResult, parse_js_directory
 from chainproof.analyzer.manifest import (
     detect_dev_only_exposure,
@@ -15,6 +15,7 @@ from chainproof.analyzer.models import (
     ApplicationContext,
     ArtifactPair,
     Ecosystem,
+    EvidenceObservation,
 )
 from chainproof.analyzer.py_parser import PythonSnapshotResult, parse_py_directory
 from chainproof.analyzer.reachability import (
@@ -23,10 +24,9 @@ from chainproof.analyzer.reachability import (
 )
 
 
-def analyze_npm(
+def _analyze_npm_detailed(
     pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
-) -> AnalyzerResult:
-    """Statically compare old and new npm dependency snapshots."""
+) -> tuple[AnalyzerResult, list[EvidenceObservation]]:
     has_old_root = pair.old_root is not None
 
     old_manifest = parse_package_json(pair.old_root, required=has_old_root)
@@ -65,7 +65,7 @@ def analyze_npm(
         ecosystem=Ecosystem.NPM,
     )
 
-    return build_analyzer_result(
+    return build_detailed_result(
         has_old_root=has_old_root,
         diff=diff,
         reachability=reachability,
@@ -79,10 +79,9 @@ def analyze_npm(
     )
 
 
-def analyze_pypi(
+def _analyze_pypi_detailed(
     pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
-) -> AnalyzerResult:
-    """Statically compare old and new PyPI dependency snapshots using stdlib ast."""
+) -> tuple[AnalyzerResult, list[EvidenceObservation]]:
     has_old_root = pair.old_root is not None
 
     old_py = parse_py_directory(pair.old_root) if has_old_root else PythonSnapshotResult()
@@ -121,7 +120,7 @@ def analyze_pypi(
         ecosystem=Ecosystem.PYPI,
     )
 
-    return build_analyzer_result(
+    return build_detailed_result(
         has_old_root=has_old_root,
         diff=diff,
         reachability=reachability,
@@ -135,13 +134,34 @@ def analyze_pypi(
     )
 
 
+def analyze_detailed(
+    pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
+) -> tuple[AnalyzerResult, list[EvidenceObservation]]:
+    """Run static analysis and return both strict AnalyzerResult and rich observations."""
+    ecosystem = pair.dependency.ecosystem
+    if ecosystem == Ecosystem.NPM:
+        return _analyze_npm_detailed(pair, app, metadata)
+    if ecosystem == Ecosystem.PYPI:
+        return _analyze_pypi_detailed(pair, app, metadata)
+    raise ValueError(f"Unsupported ecosystem: {ecosystem}")
+
+
+def analyze_npm(
+    pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
+) -> AnalyzerResult:
+    """Statically compare old and new npm dependency snapshots."""
+    return _analyze_npm_detailed(pair, app, metadata)[0]
+
+
+def analyze_pypi(
+    pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
+) -> AnalyzerResult:
+    """Statically compare old and new PyPI dependency snapshots using stdlib ast."""
+    return _analyze_pypi_detailed(pair, app, metadata)[0]
+
+
 def analyze(
     pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
 ) -> AnalyzerResult:
     """Dispatch static dependency analysis by ecosystem without executing package code."""
-    ecosystem = pair.dependency.ecosystem
-    if ecosystem == Ecosystem.NPM:
-        return analyze_npm(pair, app, metadata)
-    if ecosystem == Ecosystem.PYPI:
-        return analyze_pypi(pair, app, metadata)
-    raise ValueError(f"Unsupported ecosystem: {ecosystem}")
+    return analyze_detailed(pair, app, metadata)[0]

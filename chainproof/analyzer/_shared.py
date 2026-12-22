@@ -6,7 +6,11 @@ from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
-SKIP_DIRS: frozenset[str] = frozenset({".git", "__pycache__", "node_modules", ".venv", "venv"})
+SKIP_DIRS: frozenset[str] = frozenset(
+    {".git", "__pycache__", "node_modules", ".venv", "venv", ".pytest_cache"}
+)
+DEFAULT_MAX_FILE_BYTES: int = 1_048_576
+DEFAULT_MAX_FILES_PER_SNAPSHOT: int = 500
 
 _CRED_PATH_RE = re.compile(
     r"(?:(?:^|[/\\~])(\.ssh|\.aws|\.npmrc|\.pypirc|\.netrc|\.kube|\.env(?:\.[A-Za-z0-9_-]+)?)"
@@ -175,8 +179,10 @@ def collect_snapshot_text_files(
     *,
     skip_node_modules: bool = True,
     file_kind_label: str = "source",
+    max_file_bytes: int = DEFAULT_MAX_FILE_BYTES,
+    max_files: int = DEFAULT_MAX_FILES_PER_SNAPSHOT,
 ) -> tuple[list[tuple[str, bytes]], list[tuple[str, int | None, str]]]:
-    """Safely walk root and read inert UTF-8 source files without escaping symlinks."""
+    """Safely walk root and read inert UTF-8 source files with size and count caps."""
     if root is None or not root.is_dir():
         return [], []
 
@@ -221,13 +227,31 @@ def collect_snapshot_text_files(
 
     walk_dir(root)
     candidates.sort(key=lambda item: item[0])
+    if len(candidates) > max_files:
+        overflow_path = candidates[max_files][0]
+        candidates = candidates[:max_files]
+        errors.append(
+            (
+                overflow_path,
+                None,
+                f"snapshot truncated at {max_files} {file_kind_label} files",
+            )
+        )
 
     loaded: list[tuple[str, bytes]] = []
     for rel_path, file_path in candidates:
         try:
+            if file_path.stat().st_size > max_file_bytes:
+                errors.append(
+                    (rel_path, None, f"oversized {file_kind_label} file skipped")
+                )
+                continue
             raw_bytes = file_path.read_bytes()
         except OSError:
             errors.append((rel_path, None, f"unreadable {file_kind_label} file"))
+            continue
+        if len(raw_bytes) > max_file_bytes:
+            errors.append((rel_path, None, f"oversized {file_kind_label} file skipped"))
             continue
         if b"\x00" in raw_bytes:
             errors.append((rel_path, None, f"binary {file_kind_label} file"))

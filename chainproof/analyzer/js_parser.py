@@ -6,6 +6,8 @@ import tree_sitter
 import tree_sitter_javascript
 
 from chainproof.analyzer._shared import (
+    DEFAULT_MAX_FILE_BYTES,
+    DEFAULT_MAX_FILES_PER_SNAPSHOT,
     DirectPackageCall,
     Finding,
     ImportBinding,
@@ -965,7 +967,11 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
 
 
 def parse_js_directory(
-    root: Path | None, *, skip_node_modules: bool = True
+    root: Path | None,
+    *,
+    skip_node_modules: bool = True,
+    max_file_bytes: int = DEFAULT_MAX_FILE_BYTES,
+    max_files: int = DEFAULT_MAX_FILES_PER_SNAPSHOT,
 ) -> SnapshotParseResult:
     """Walk root safely and extract AST findings from all JS/JSX modules."""
     result = SnapshotParseResult()
@@ -974,6 +980,8 @@ def parse_js_directory(
         JS_EXTENSIONS,
         skip_node_modules=skip_node_modules,
         file_kind_label="javascript",
+        max_file_bytes=max_file_bytes,
+        max_files=max_files,
     )
     result.parse_errors.extend(errors)
     for rel_path, raw_bytes in loaded:

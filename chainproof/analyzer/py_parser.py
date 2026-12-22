@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from chainproof.analyzer._shared import (
+    DEFAULT_MAX_FILE_BYTES,
+    DEFAULT_MAX_FILES_PER_SNAPSHOT,
     Finding,
     ImportBinding,
     ParsedModule,
@@ -803,7 +805,11 @@ def parse_py_source(
 
 
 def parse_py_directory(
-    root: Path | None, *, skip_node_modules: bool = True
+    root: Path | None,
+    *,
+    skip_node_modules: bool = True,
+    max_file_bytes: int = DEFAULT_MAX_FILE_BYTES,
+    max_files: int = DEFAULT_MAX_FILES_PER_SNAPSHOT,
 ) -> PythonSnapshotResult:
     """Walk root safely and extract AST findings from all .py files."""
     out = PythonSnapshotResult()
@@ -812,6 +818,8 @@ def parse_py_directory(
         PY_EXTENSIONS,
         skip_node_modules=skip_node_modules,
         file_kind_label="python",
+        max_file_bytes=max_file_bytes,
+        max_files=max_files,
     )
     out.parse_result.parse_errors.extend(errors)
 

@@ -1,6 +1,22 @@
 """Static dependency analyzer package for ChainProof."""
 
 from chainproof.analyzer.engine import analyze as _analyze
+from chainproof.analyzer.explain import (
+    DEFAULT_EXPLANATION_TIMEOUT_SECONDS,
+    DetailedAnalysis,
+    EnvHttpExplanationAdapter,
+    EvidenceRef,
+    ExplanationAdapter,
+    ExplanationResult,
+    adapter_from_env,
+    analyze_with_details,
+    build_evidence_refs,
+    build_explanation_payload,
+    build_template_explanation,
+    explain_analysis,
+    generate_explanation,
+    verify_llm_explanation,
+)
 from chainproof.analyzer.models import (
     AnalysisMetadata,
     Analyzer,
@@ -48,11 +64,25 @@ __all__ = [
     "ChainProofAnalyzer",
     "Change",
     "Coverage",
+    "DEFAULT_EXPLANATION_TIMEOUT_SECONDS",
     "DependencyChange",
+    "DetailedAnalysis",
     "Ecosystem",
+    "EnvHttpExplanationAdapter",
     "EvidenceItem",
     "EvidenceObservation",
+    "EvidenceRef",
+    "ExplanationAdapter",
+    "ExplanationResult",
     "Factors",
     "Reachability",
+    "adapter_from_env",
     "analyze",
+    "analyze_with_details",
+    "build_evidence_refs",
+    "build_explanation_payload",
+    "build_template_explanation",
+    "explain_analysis",
+    "generate_explanation",
+    "verify_llm_explanation",
 ]

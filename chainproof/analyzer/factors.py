@@ -30,18 +30,36 @@ def _finding_message(
     return f"{base_msg} via {trace}" if trace else base_msg
 
 
-def _add_unique_evidence(
+def _add_unique(
     items: list[EvidenceItem],
+    observations: list[EvidenceObservation],
     seen: set[tuple[str, int | None, str]],
-    candidate: EvidenceItem,
+    *,
+    kind: str,
+    file: str,
+    line: int | None,
+    path: tuple[str, ...],
+    delta: str,
+    message: str,
 ) -> None:
-    key = (candidate.path, candidate.line, candidate.message)
-    if key not in seen:
-        seen.add(key)
-        items.append(candidate)
+    key = (file, line, message)
+    if key in seen:
+        return
+    seen.add(key)
+    obs = EvidenceObservation(
+        id=f"e{len(observations) + 1}",
+        kind=kind,
+        file=file,
+        line=line,
+        path=path,
+        delta=delta,  # type: ignore[arg-type]
+        message=message,
+    )
+    observations.append(obs)
+    items.append(obs.to_evidence_item())
 
 
-def build_analyzer_result(
+def build_detailed_result(
     *,
     has_old_root: bool,
     diff: SnapshotDiffResult,
@@ -53,18 +71,12 @@ def build_analyzer_result(
     old_js: SnapshotParseResult,
     new_js: SnapshotParseResult,
     dev_only: bool,
-) -> AnalyzerResult:
-    """Assemble validated AnalyzerResult from diffs, reachability, and parse status."""
+) -> tuple[AnalyzerResult, list[EvidenceObservation]]:
+    """Assemble validated AnalyzerResult plus internal EvidenceObservation details."""
     capabilities: set[str] = set()
     evidence: list[EvidenceItem] = []
+    observations: list[EvidenceObservation] = []
     seen_evidence: set[tuple[str, int | None, str]] = set()
-    obs_counter = 1
-
-    def next_id() -> str:
-        nonlocal obs_counter
-        oid = f"e{obs_counter}"
-        obs_counter += 1
-        return oid
 
     # 1. Lifecycle hooks (C=100).
     capability_score = 0
@@ -76,8 +88,10 @@ def build_analyzer_result(
         else:
             capabilities.add(Capability.MODIFIED_HOOK)
             msg = "modified install hook"
-        obs = EvidenceObservation(
-            id=next_id(),
+        _add_unique(
+            evidence,
+            observations,
+            seen_evidence,
             kind="hook",
             file=hook.file,
             line=hook.line,
@@ -87,7 +101,6 @@ def build_analyzer_result(
             delta=hook.delta,
             message=msg,
         )
-        _add_unique_evidence(evidence, seen_evidence, obs.to_evidence_item())
 
     # 2. Metadata provenance changes (P=60 maintainer, P=20 repo).
     provenance_score = 0
@@ -100,8 +113,10 @@ def build_analyzer_result(
     if not metadata_incomplete:
         for meta_diff in diff.metadata_diffs:
             provenance_score = max(provenance_score, meta_diff.provenance_score)
-            obs = EvidenceObservation(
-                id=next_id(),
+            _add_unique(
+                evidence,
+                observations,
+                seen_evidence,
                 kind=meta_diff.kind,
                 file="metadata.json",
                 line=meta_diff.line,
@@ -109,7 +124,6 @@ def build_analyzer_result(
                 delta="changed",
                 message=meta_diff.message,
             )
-            _add_unique_evidence(evidence, seen_evidence, obs.to_evidence_item())
 
     # 3. Source AST capability findings.
     for cap_diff in diff.capability_diffs:
@@ -124,8 +138,10 @@ def build_analyzer_result(
             if trace
             else (finding.file, finding.enclosing_symbol, finding.target_id)
         )
-        obs = EvidenceObservation(
-            id=next_id(),
+        _add_unique(
+            evidence,
+            observations,
+            seen_evidence,
             kind=finding.target_category,
             file=finding.file,
             line=finding.line,
@@ -133,7 +149,6 @@ def build_analyzer_result(
             delta="added",
             message=_finding_message(finding, base_msg, reachability.call_traces),
         )
-        _add_unique_evidence(evidence, seen_evidence, obs.to_evidence_item())
 
     # 4. Obfuscation findings (O=100 paired encoded+eval, O=30 encoded literal alone).
     obfuscation_score = diff.obfuscation_score
@@ -149,8 +164,10 @@ def build_analyzer_result(
                 if trace
                 else (finding.file, finding.enclosing_symbol, finding.target_id)
             )
-            obs = EvidenceObservation(
-                id=next_id(),
+            _add_unique(
+                evidence,
+                observations,
+                seen_evidence,
                 kind="obfuscation",
                 file=finding.file,
                 line=finding.line,
@@ -162,7 +179,6 @@ def build_analyzer_result(
                     reachability.call_traces,
                 ),
             )
-            _add_unique_evidence(evidence, seen_evidence, obs.to_evidence_item())
     elif obfuscation_score == 30:
         capabilities.add("NEW_ENCODED_PAYLOAD")
         for enc_diff in diff.encoded_diffs:
@@ -175,8 +191,10 @@ def build_analyzer_result(
                 if trace
                 else (finding.file, finding.enclosing_symbol, finding.target_id)
             )
-            obs = EvidenceObservation(
-                id=next_id(),
+            _add_unique(
+                evidence,
+                observations,
+                seen_evidence,
                 kind="obfuscation",
                 file=finding.file,
                 line=finding.line,
@@ -186,7 +204,6 @@ def build_analyzer_result(
                     finding, "new encoded literal", reachability.call_traces
                 ),
             )
-            _add_unique_evidence(evidence, seen_evidence, obs.to_evidence_item())
 
     # 5. Coverage & sanitized parse diagnostics.
     manifest_incomplete = (
@@ -203,78 +220,43 @@ def build_analyzer_result(
         or reachability.reachability == Reachability.UNKNOWN
     )
 
+    def add_diag(file_path: str, line_num: int | None, diag_msg: str) -> None:
+        _add_unique(
+            evidence,
+            observations,
+            seen_evidence,
+            kind="diagnostic",
+            file=file_path,
+            line=line_num,
+            path=(file_path,),
+            delta="added",
+            message=diag_msg,
+        )
+
     new_mfile = new_manifest.manifest_file
     old_mfile = old_manifest.manifest_file
     if new_manifest.malformed:
-        _add_unique_evidence(
-            evidence,
-            seen_evidence,
-            EvidenceItem(
-                path=new_mfile,
-                line=new_manifest.error_line,
-                message=f"malformed {new_mfile}",
-            ),
-        )
+        add_diag(new_mfile, new_manifest.error_line, f"malformed {new_mfile}")
     elif new_manifest.missing:
-        _add_unique_evidence(
-            evidence,
-            seen_evidence,
-            EvidenceItem(path=new_mfile, line=None, message=f"missing {new_mfile}"),
-        )
+        add_diag(new_mfile, None, f"missing {new_mfile}")
     elif has_old_root and old_manifest.malformed:
-        _add_unique_evidence(
-            evidence,
-            seen_evidence,
-            EvidenceItem(path=old_mfile, line=None, message=f"malformed base {old_mfile}"),
-        )
+        add_diag(old_mfile, None, f"malformed base {old_mfile}")
     elif has_old_root and old_manifest.missing:
-        _add_unique_evidence(
-            evidence,
-            seen_evidence,
-            EvidenceItem(path=old_mfile, line=None, message=f"missing base {old_mfile}"),
-        )
+        add_diag(old_mfile, None, f"missing base {old_mfile}")
 
     if new_metadata.malformed:
-        _add_unique_evidence(
-            evidence,
-            seen_evidence,
-            EvidenceItem(
-                path="metadata.json",
-                line=new_metadata.error_line,
-                message="malformed metadata.json",
-            ),
-        )
+        add_diag("metadata.json", new_metadata.error_line, "malformed metadata.json")
     elif new_metadata.missing:
-        _add_unique_evidence(
-            evidence,
-            seen_evidence,
-            EvidenceItem(path="metadata.json", line=None, message="missing metadata.json"),
-        )
+        add_diag("metadata.json", None, "missing metadata.json")
     elif has_old_root and old_metadata.malformed:
-        _add_unique_evidence(
-            evidence,
-            seen_evidence,
-            EvidenceItem(path="metadata.json", line=None, message="malformed base metadata.json"),
-        )
+        add_diag("metadata.json", None, "malformed base metadata.json")
     elif has_old_root and old_metadata.missing:
-        _add_unique_evidence(
-            evidence,
-            seen_evidence,
-            EvidenceItem(path="metadata.json", line=None, message="missing base metadata.json"),
-        )
+        add_diag("metadata.json", None, "missing base metadata.json")
 
     for rel_file, line, msg in new_js.parse_errors:
-        _add_unique_evidence(
-            evidence,
-            seen_evidence,
-            EvidenceItem(path=rel_file, line=line, message=msg),
-        )
+        add_diag(rel_file, line, msg)
     for rel_file, _line, msg in old_js.parse_errors:
-        _add_unique_evidence(
-            evidence,
-            seen_evidence,
-            EvidenceItem(path=rel_file, line=None, message=f"base {msg}"),
-        )
+        add_diag(rel_file, None, f"base {msg}")
 
     # 6. Reachability & Exposure invariants.
     has_signal = capability_score > 0 or provenance_score > 0 or obfuscation_score > 0
@@ -300,10 +282,40 @@ def build_analyzer_result(
         E=exposure_score,
     )
 
-    return AnalyzerResult(
+    result = AnalyzerResult(
         coverage=coverage,
         reachability=reachability_enum,
         new_capabilities=sorted(capabilities),
         factors=factors,
         evidence=evidence,
     )
+    return result, observations
+
+
+def build_analyzer_result(
+    *,
+    has_old_root: bool,
+    diff: SnapshotDiffResult,
+    reachability: ReachabilityResult,
+    old_manifest: PackageManifestData,
+    new_manifest: PackageManifestData,
+    old_metadata: MetadataData,
+    new_metadata: MetadataData,
+    old_js: SnapshotParseResult,
+    new_js: SnapshotParseResult,
+    dev_only: bool,
+) -> AnalyzerResult:
+    """Assemble validated AnalyzerResult from diffs, reachability, and parse status."""
+    result, _ = build_detailed_result(
+        has_old_root=has_old_root,
+        diff=diff,
+        reachability=reachability,
+        old_manifest=old_manifest,
+        new_manifest=new_manifest,
+        old_metadata=old_metadata,
+        new_metadata=new_metadata,
+        old_js=old_js,
+        new_js=new_js,
+        dev_only=dev_only,
+    )
+    return result
