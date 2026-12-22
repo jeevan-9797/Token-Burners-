@@ -1,0 +1,1553 @@
+{
+  "capability_detection": {
+    "confusion": {
+      "fn": 1,
+      "fp": 0,
+      "tn": 16,
+      "tp": 15
+    },
+    "f1": 0.967742,
+    "false_negative_rate": 0.0625,
+    "false_positive_rate": 0.0,
+    "negative_labels": 16,
+    "positive_labels": 16,
+    "precision": 1.0,
+    "recall": 0.9375
+  },
+  "cases": [
+    {
+      "analyzer_capabilities": [],
+      "category": "documentation",
+      "ecosystem": "npm",
+      "expected_capabilities": [],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": false,
+      "id": "npm-readme",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "documentation",
+      "ecosystem": "pypi",
+      "expected_capabilities": [],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": false,
+      "id": "pypi-changelog",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "documentation",
+      "ecosystem": "npm",
+      "expected_capabilities": [],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": false,
+      "id": "npm-doc-comment",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "documentation",
+      "ecosystem": "pypi",
+      "expected_capabilities": [],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": false,
+      "id": "pypi-docstring",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "functionality",
+      "ecosystem": "npm",
+      "expected_capabilities": [],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": false,
+      "id": "npm-arithmetic",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "functionality",
+      "ecosystem": "pypi",
+      "expected_capabilities": [],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": false,
+      "id": "pypi-format",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "functionality",
+      "ecosystem": "npm",
+      "expected_capabilities": [],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": false,
+      "id": "npm-export",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "functionality",
+      "ecosystem": "pypi",
+      "expected_capabilities": [],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": false,
+      "id": "pypi-collection",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "unchanged",
+      "ecosystem": "npm",
+      "expected_capabilities": [],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": false,
+      "id": "npm-network-unchanged",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "unchanged",
+      "ecosystem": "pypi",
+      "expected_capabilities": [],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": false,
+      "id": "pypi-network-unchanged",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "unchanged",
+      "ecosystem": "npm",
+      "expected_capabilities": [],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": false,
+      "id": "npm-hook-unchanged",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "unchanged",
+      "ecosystem": "pypi",
+      "expected_capabilities": [],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": false,
+      "id": "pypi-env-unchanged",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "NEW_HOOK"
+      ],
+      "category": "lifecycle",
+      "ecosystem": "npm",
+      "expected_capabilities": [
+        "hook"
+      ],
+      "expected_coverage": null,
+      "expected_reachability": "install",
+      "expected_review": true,
+      "id": "npm-install-added",
+      "observed_capabilities": [
+        "hook"
+      ],
+      "observed_review": true,
+      "report": {
+        "coverage": "complete",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [
+          {
+            "lifecycle_hook": "install",
+            "line": 6,
+            "message": "new install hook",
+            "path": "package.json"
+          }
+        ],
+        "factors": {
+          "C": 100,
+          "E": 100,
+          "O": 0,
+          "P": 0,
+          "R": 100
+        },
+        "reachability": "install",
+        "reasons": [
+          "REVIEW_SCORE",
+          "NEW_HOOK"
+        ],
+        "score": 65
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "MODIFIED_HOOK"
+      ],
+      "category": "lifecycle",
+      "ecosystem": "npm",
+      "expected_capabilities": [
+        "hook"
+      ],
+      "expected_coverage": null,
+      "expected_reachability": "install",
+      "expected_review": true,
+      "id": "npm-preinstall-modified",
+      "observed_capabilities": [
+        "hook"
+      ],
+      "observed_review": true,
+      "report": {
+        "coverage": "complete",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [
+          {
+            "lifecycle_hook": "preinstall",
+            "line": 6,
+            "message": "modified preinstall hook",
+            "path": "package.json"
+          }
+        ],
+        "factors": {
+          "C": 100,
+          "E": 100,
+          "O": 0,
+          "P": 0,
+          "R": 100
+        },
+        "reachability": "install",
+        "reasons": [
+          "REVIEW_SCORE",
+          "MODIFIED_HOOK"
+        ],
+        "score": 65
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "lifecycle",
+      "ecosystem": "pypi",
+      "expected_capabilities": [
+        "hook"
+      ],
+      "expected_coverage": null,
+      "expected_reachability": "install",
+      "expected_review": true,
+      "id": "pypi-build-script",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "NEW_NETWORK_ACCESS"
+      ],
+      "category": "network",
+      "ecosystem": "npm",
+      "expected_capabilities": [
+        "network"
+      ],
+      "expected_coverage": null,
+      "expected_reachability": "call",
+      "expected_review": true,
+      "id": "npm-fetch-reachable",
+      "observed_capabilities": [
+        "network"
+      ],
+      "observed_review": true,
+      "report": {
+        "coverage": "complete",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": 1,
+            "message": "new network call via app.js -> run -> fetch",
+            "path": "index.js"
+          }
+        ],
+        "factors": {
+          "C": 60,
+          "E": 100,
+          "O": 0,
+          "P": 0,
+          "R": 100
+        },
+        "reachability": "call",
+        "reasons": [
+          "REVIEW_SCORE"
+        ],
+        "score": 51
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "NEW_NETWORK_ACCESS"
+      ],
+      "category": "network",
+      "ecosystem": "pypi",
+      "expected_capabilities": [
+        "network"
+      ],
+      "expected_coverage": null,
+      "expected_reachability": "call",
+      "expected_review": true,
+      "id": "pypi-urlopen-reachable",
+      "observed_capabilities": [
+        "network"
+      ],
+      "observed_review": true,
+      "report": {
+        "coverage": "complete",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": 4,
+            "message": "new network call via app.py -> bench_pkg.run -> urllib.request.urlopen",
+            "path": "bench_pkg/__init__.py"
+          }
+        ],
+        "factors": {
+          "C": 60,
+          "E": 100,
+          "O": 0,
+          "P": 0,
+          "R": 100
+        },
+        "reachability": "call",
+        "reasons": [
+          "REVIEW_SCORE"
+        ],
+        "score": 51
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "NEW_NETWORK_ACCESS"
+      ],
+      "category": "reachability",
+      "ecosystem": "npm",
+      "expected_capabilities": [
+        "network"
+      ],
+      "expected_coverage": "partial",
+      "expected_reachability": "unknown",
+      "expected_review": true,
+      "id": "npm-fetch-unresolved",
+      "observed_capabilities": [
+        "network"
+      ],
+      "observed_review": true,
+      "report": {
+        "coverage": "partial",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": 1,
+            "message": "new network call",
+            "path": "index.js"
+          }
+        ],
+        "factors": {
+          "C": 60,
+          "E": 100,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "unknown",
+        "reasons": [
+          "PARTIAL_COVERAGE"
+        ],
+        "score": 31
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "NEW_NETWORK_ACCESS"
+      ],
+      "category": "reachability",
+      "ecosystem": "pypi",
+      "expected_capabilities": [
+        "network"
+      ],
+      "expected_coverage": "partial",
+      "expected_reachability": "unknown",
+      "expected_review": true,
+      "id": "pypi-requests-unresolved",
+      "observed_capabilities": [
+        "network"
+      ],
+      "observed_review": true,
+      "report": {
+        "coverage": "partial",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": 4,
+            "message": "new network call",
+            "path": "bench_pkg/__init__.py"
+          }
+        ],
+        "factors": {
+          "C": 60,
+          "E": 100,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "unknown",
+        "reasons": [
+          "PARTIAL_COVERAGE"
+        ],
+        "score": 31
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "NEW_ENVIRONMENT_ACCESS"
+      ],
+      "category": "environment",
+      "ecosystem": "npm",
+      "expected_capabilities": [
+        "environment"
+      ],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": true,
+      "id": "npm-environment",
+      "observed_capabilities": [
+        "environment"
+      ],
+      "observed_review": true,
+      "report": {
+        "coverage": "complete",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": 1,
+            "message": "new environment access via app.js -> run -> process.env",
+            "path": "index.js"
+          }
+        ],
+        "factors": {
+          "C": 60,
+          "E": 100,
+          "O": 0,
+          "P": 0,
+          "R": 100
+        },
+        "reachability": "call",
+        "reasons": [
+          "REVIEW_SCORE"
+        ],
+        "score": 51
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "NEW_ENVIRONMENT_ACCESS"
+      ],
+      "category": "environment",
+      "ecosystem": "pypi",
+      "expected_capabilities": [
+        "environment"
+      ],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": true,
+      "id": "pypi-environment",
+      "observed_capabilities": [
+        "environment"
+      ],
+      "observed_review": true,
+      "report": {
+        "coverage": "complete",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": 4,
+            "message": "new environment access via app.py -> bench_pkg.run -> os.getenv",
+            "path": "bench_pkg/__init__.py"
+          }
+        ],
+        "factors": {
+          "C": 60,
+          "E": 100,
+          "O": 0,
+          "P": 0,
+          "R": 100
+        },
+        "reachability": "call",
+        "reasons": [
+          "REVIEW_SCORE"
+        ],
+        "score": 51
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "NEW_CREDENTIAL_PATH_ACCESS"
+      ],
+      "category": "credential",
+      "ecosystem": "npm",
+      "expected_capabilities": [
+        "credential"
+      ],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": true,
+      "id": "npm-credential-path",
+      "observed_capabilities": [
+        "credential"
+      ],
+      "observed_review": true,
+      "report": {
+        "coverage": "partial",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": 2,
+            "message": "new credential path read",
+            "path": "index.js"
+          }
+        ],
+        "factors": {
+          "C": 100,
+          "E": 100,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "unknown",
+        "reasons": [
+          "REVIEW_SCORE",
+          "NEW_CREDENTIAL_PATH_ACCESS",
+          "PARTIAL_COVERAGE"
+        ],
+        "score": 45
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "NEW_CREDENTIAL_PATH_ACCESS"
+      ],
+      "category": "credential",
+      "ecosystem": "pypi",
+      "expected_capabilities": [
+        "credential"
+      ],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": true,
+      "id": "pypi-credential-path",
+      "observed_capabilities": [
+        "credential"
+      ],
+      "observed_review": true,
+      "report": {
+        "coverage": "partial",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": 4,
+            "message": "new credential path read",
+            "path": "bench_pkg/__init__.py"
+          }
+        ],
+        "factors": {
+          "C": 100,
+          "E": 100,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "unknown",
+        "reasons": [
+          "REVIEW_SCORE",
+          "NEW_CREDENTIAL_PATH_ACCESS",
+          "PARTIAL_COVERAGE"
+        ],
+        "score": 45
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "NEW_PROCESS_LAUNCH"
+      ],
+      "category": "process",
+      "ecosystem": "npm",
+      "expected_capabilities": [
+        "process"
+      ],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": true,
+      "id": "npm-process",
+      "observed_capabilities": [
+        "process"
+      ],
+      "observed_review": true,
+      "report": {
+        "coverage": "partial",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": 2,
+            "message": "new process launch",
+            "path": "index.js"
+          }
+        ],
+        "factors": {
+          "C": 100,
+          "E": 100,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "unknown",
+        "reasons": [
+          "REVIEW_SCORE",
+          "PARTIAL_COVERAGE"
+        ],
+        "score": 45
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "NEW_PROCESS_LAUNCH"
+      ],
+      "category": "process",
+      "ecosystem": "pypi",
+      "expected_capabilities": [
+        "process"
+      ],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": true,
+      "id": "pypi-process",
+      "observed_capabilities": [
+        "process"
+      ],
+      "observed_review": true,
+      "report": {
+        "coverage": "partial",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": 4,
+            "message": "new process launch",
+            "path": "bench_pkg/__init__.py"
+          }
+        ],
+        "factors": {
+          "C": 100,
+          "E": 100,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "unknown",
+        "reasons": [
+          "REVIEW_SCORE",
+          "PARTIAL_COVERAGE"
+        ],
+        "score": 45
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "provenance",
+      "ecosystem": "npm",
+      "expected_capabilities": [],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": true,
+      "id": "npm-repository-change",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": null,
+            "message": "repository change",
+            "path": "metadata.json"
+          }
+        ],
+        "factors": {
+          "C": 0,
+          "E": 100,
+          "O": 0,
+          "P": 20,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 15
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "provenance",
+      "ecosystem": "pypi",
+      "expected_capabilities": [],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": true,
+      "id": "pypi-maintainer-change",
+      "observed_capabilities": [],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": null,
+            "message": "maintainer change",
+            "path": "metadata.json"
+          }
+        ],
+        "factors": {
+          "C": 0,
+          "E": 100,
+          "O": 0,
+          "P": 60,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [],
+        "score": 25
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "NEW_ENCODED_PAYLOAD"
+      ],
+      "category": "obfuscation",
+      "ecosystem": "npm",
+      "expected_capabilities": [
+        "obfuscation"
+      ],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": false,
+      "id": "npm-encoded-text",
+      "observed_capabilities": [
+        "obfuscation"
+      ],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": 1,
+            "message": "new encoded literal via app.js -> run -> encoded payload",
+            "path": "index.js"
+          }
+        ],
+        "factors": {
+          "C": 0,
+          "E": 100,
+          "O": 30,
+          "P": 0,
+          "R": 100
+        },
+        "reachability": "call",
+        "reasons": [],
+        "score": 33
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "NEW_ENCODED_PAYLOAD"
+      ],
+      "category": "obfuscation",
+      "ecosystem": "pypi",
+      "expected_capabilities": [
+        "obfuscation"
+      ],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": false,
+      "id": "pypi-encoded-text",
+      "observed_capabilities": [
+        "obfuscation"
+      ],
+      "observed_review": false,
+      "report": {
+        "coverage": "complete",
+        "decision": "ALLOW",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": 4,
+            "message": "new encoded literal via app.py -> bench_pkg.run -> encoded payload",
+            "path": "bench_pkg/__init__.py"
+          }
+        ],
+        "factors": {
+          "C": 0,
+          "E": 100,
+          "O": 30,
+          "P": 0,
+          "R": 100
+        },
+        "reachability": "call",
+        "reasons": [],
+        "score": 33
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "partial",
+      "ecosystem": "npm",
+      "expected_capabilities": [],
+      "expected_coverage": "partial",
+      "expected_reachability": null,
+      "expected_review": true,
+      "id": "npm-truncated-source",
+      "observed_capabilities": [],
+      "observed_review": true,
+      "report": {
+        "coverage": "partial",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": null,
+            "message": "malformed javascript syntax",
+            "path": "index.js"
+          }
+        ],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "unknown",
+        "reasons": [
+          "PARTIAL_COVERAGE"
+        ],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [],
+      "category": "partial",
+      "ecosystem": "pypi",
+      "expected_capabilities": [],
+      "expected_coverage": "partial",
+      "expected_reachability": null,
+      "expected_review": true,
+      "id": "pypi-missing-provenance",
+      "observed_capabilities": [],
+      "observed_review": true,
+      "report": {
+        "coverage": "partial",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "pypi",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "pypi:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": null,
+            "message": "missing metadata.json",
+            "path": "metadata.json"
+          }
+        ],
+        "factors": {
+          "C": 0,
+          "E": 0,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "none",
+        "reasons": [
+          "PARTIAL_COVERAGE"
+        ],
+        "score": 0
+      }
+    },
+    {
+      "analyzer_capabilities": [
+        "NEW_ENVIRONMENT_ACCESS",
+        "NEW_NETWORK_ACCESS"
+      ],
+      "category": "combined",
+      "ecosystem": "npm",
+      "expected_capabilities": [
+        "environment",
+        "network"
+      ],
+      "expected_coverage": null,
+      "expected_reachability": null,
+      "expected_review": true,
+      "id": "npm-network-and-env",
+      "observed_capabilities": [
+        "environment",
+        "network"
+      ],
+      "observed_review": true,
+      "report": {
+        "coverage": "partial",
+        "decision": "WARN",
+        "dependency": {
+          "change": "upgrade",
+          "ecosystem": "npm",
+          "install_path": null,
+          "new": "1.0.1",
+          "old": "1.0.0",
+          "package": "bench-pkg",
+          "package_id": "npm:bench-pkg"
+        },
+        "evidence": [
+          {
+            "line": 2,
+            "message": "new environment access",
+            "path": "index.js"
+          },
+          {
+            "line": 3,
+            "message": "new network call",
+            "path": "index.js"
+          }
+        ],
+        "factors": {
+          "C": 60,
+          "E": 100,
+          "O": 0,
+          "P": 0,
+          "R": 0
+        },
+        "reachability": "unknown",
+        "reasons": [
+          "NEW_NETWORK_AND_ENVIRONMENT_ACCESS",
+          "PARTIAL_COVERAGE"
+        ],
+        "score": 31
+      }
+    }
+  ],
+  "dataset": {
+    "dataset": "phase7-inert-v1",
+    "labelling": "Labels were specified from source intent before execution. Capability labels record additions or modifications to the benchmark target classes. Review labels encode when a reviewer should check a material capability or provenance change, or missing information. An isolated inert encoded literal is recorded but does not require review on its own.",
+    "limitations": [
+      "Deliberately selected synthetic examples, with related patterns across ecosystems and fixed well-known call sites. No independent operational prevalence estimate.",
+      "Binary triage combines WARN and BLOCK. Counts do not measure malware detection, or distinguish the optimal severity of an alert.",
+      "Static snapshots are never installed, imported or executed. Timing includes the real local analyzer and policy, excluding snapshot construction, registry transport, sandbox startup and persistence.",
+      "No weight fitting or held-out test claim is warranted."
+    ],
+    "origin": "Analyst-authored synthetic, isolated package and consumer source snapshots. No package archive or historical sample is used.",
+    "sample_count": 32,
+    "sha256": "158ecb7799458d1c03fa5c1d80301c60959c89c0870d5bdeb98c7b1c5c3e8ed0"
+  },
+  "detection_coverage": {
+    "analysis_coverage_counts": {
+      "complete": 23,
+      "partial": 9
+    },
+    "detected_expected_signals": 16,
+    "expected_signals": 17,
+    "signal_fraction": 0.941176,
+    "strata_counts": {
+      "combined": 1,
+      "credential": 2,
+      "documentation": 4,
+      "environment": 2,
+      "functionality": 4,
+      "lifecycle": 3,
+      "network": 2,
+      "obfuscation": 2,
+      "partial": 2,
+      "process": 2,
+      "provenance": 2,
+      "reachability": 2,
+      "unchanged": 4
+    }
+  },
+  "policy_review": {
+    "confusion": {
+      "fn": 3,
+      "fp": 0,
+      "tn": 14,
+      "tp": 15
+    },
+    "f1": 0.909091,
+    "false_negative_rate": 0.166667,
+    "false_positive_rate": 0.0,
+    "negative_labels": 14,
+    "positive_labels": 18,
+    "precision": 1.0,
+    "recall": 0.833333
+  },
+  "timing": {
+    "average_scan_ms": 54.948,
+    "sample_count": 32
+  },
+  "weight_sensitivity": {
+    "C": {
+      "perturbations": {
+        "-20": {
+          "average_score_delta": -2.844,
+          "decision_transitions": {}
+        },
+        "20": {
+          "average_score_delta": 5.688,
+          "decision_transitions": {
+            "ALLOW->WARN": 2
+          }
+        }
+      },
+      "weight_percent": 35
+    },
+    "E": {
+      "perturbations": {
+        "-20": {
+          "average_score_delta": -1.062,
+          "decision_transitions": {}
+        },
+        "20": {
+          "average_score_delta": 0.938,
+          "decision_transitions": {}
+        }
+      },
+      "weight_percent": 10
+    },
+    "O": {
+      "perturbations": {
+        "-20": {
+          "average_score_delta": -0.125,
+          "decision_transitions": {}
+        },
+        "20": {
+          "average_score_delta": 2,
+          "decision_transitions": {}
+        }
+      },
+      "weight_percent": 10
+    },
+    "P": {
+      "perturbations": {
+        "-20": {
+          "average_score_delta": -0.312,
+          "decision_transitions": {}
+        },
+        "20": {
+          "average_score_delta": 5,
+          "decision_transitions": {
+            "WARN->BLOCK": 2
+          }
+        }
+      },
+      "weight_percent": 25
+    },
+    "R": {
+      "perturbations": {
+        "-20": {
+          "average_score_delta": -1,
+          "decision_transitions": {}
+        },
+        "20": {
+          "average_score_delta": 3,
+          "decision_transitions": {}
+        }
+      },
+      "weight_percent": 20
+    }
+  }
+}

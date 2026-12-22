@@ -124,3 +124,18 @@ Risk factors `C`, `P`, `R`, `O`, `E` and the dependency score are integers from 
 The review fixture mirrors the packaged PyPI snapshot and consumer call to `urllib.request.urlopen`. It has complete coverage and call reachability. Its factors are `C=60, P=0, R=100, O=0, E=100` and yield exactly `51 WARN`.
 
 Evidence can include an optional `lifecycle_hook` value such as `install`, `preinstall`, or `postinstall`. This identifies the detected script name without disclosing its command. Legacy evidence can omit this field. [Integration contract](INTEGRATION_CONTRACT.md)
+
+## Optional standards and advisory fields
+
+Every dependency report can include `security_mappings`, an array of framework associations. Render the `framework`, `identifier`, `title`, and `status` together. The `justification`, `evidence`, and `supporting_signals` explain the association, and `reference_url` links to the official source. Synthetic fixtures and historical reports can omit the field. A registry `502 INTEGRITY_MISMATCH` error can include the A08 mapping in the top-level error envelope. It carries no scan ID or completed report.
+
+Registry requests still use `POST /v1/registry-scans` and the existing body. For example, `{"ecosystem":"npm","package":"lodash","old":"4.17.19","new":"4.17.20"}`. Enable `CHAINPROOF_ADVISORY_LOOKUP_ENABLED=true` on the server to add `dependencies[i].advisory_lookup` to the existing HTTP 201 response. Keep rendering the scan badge from `decision` and review priority from `score`. Display OSV findings in the dependency's known-vulnerabilities section, even on an ALLOW decision.
+
+| Lookup value | Display |
+| --- | --- |
+| Omitted | Advisory lookup was disabled, inapplicable, or absent on a historical report |
+| `complete` with an empty list | OSV returned no active matches for this exact version |
+| `partial` | Returned results may be incomplete |
+| `unavailable` | OSV data could not be retrieved or interpreted |
+
+The advisory list gives IDs, affected package/version, and `cvss` entries when available. An empty `cvss` array means severity data is unavailable. JSON retrieval, history and download retain all fields. SARIF preserves dependency metadata under `runs[].properties.dependencyContext`. Markdown adds standards IDs and advisory status and severities. [CVSS integration](CVSS_INTEGRATION.md) · [Standards mapping](SECURITY_STANDARDS_MAPPING.md)

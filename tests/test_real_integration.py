@@ -156,7 +156,16 @@ def test_actual_analyzer_storage_restart_and_exports(real_settings, case):
         assert report_json.json() == response.json()
         schema = json.loads((ROOT / "contracts/report.schema.json").read_bytes())
         Draft202012Validator(schema).validate(report_json.json())
-        assert restarted.get(path + "/report.sarif").json()["runs"][0]["properties"] == {
+        properties = restarted.get(path + "/report.sarif").json()["runs"][0]["properties"]
+        context = properties.pop("dependencyContext")
+        assert context == [
+            {
+                "dependency": item["dependency"],
+                "security_mappings": item["security_mappings"],
+            }
+            for item in response.json()["dependencies"]
+        ]
+        assert properties == {
             "scanId": report.scan_id,
             "caseId": case,
             "synthetic": False,

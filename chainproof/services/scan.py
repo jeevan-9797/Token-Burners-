@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from chainproof.delta import ManifestError, compare_npm_lockfiles, compare_pypi_requirements
 from chainproof.policy import aggregate_decision, build_dependency_report
 from chainproof.schemas.models import (
+    AdvisoryLookup,
     AnalyzerResult,
     ArtifactRecord,
     CaseId,
@@ -36,6 +37,7 @@ from chainproof.services.interfaces import (
     ArtifactPair,
     ReportStore,
 )
+from chainproof.services.standards import dependency_mappings
 
 logger = logging.getLogger(__name__)
 DECISION_GUIDANCE = {
@@ -121,12 +123,14 @@ class ScanService:
         cases: CaseProvider | None = None,
         synthetic: bool = False,
         analysis_timeout: float = 10,
+        advisory_lookup: Callable[[DependencyChange], AdvisoryLookup] | None = None,
     ) -> None:
         self.analyzer = analyzer
         self.store = store
         self.cases = cases
         self.synthetic = synthetic
         self.analysis_timeout = analysis_timeout
+        self.advisory_lookup = advisory_lookup
         self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="chainproof-analyzer")
         self._slots = BoundedSemaphore(4)
 
@@ -275,6 +279,18 @@ class ScanService:
                 dependency_report.explanation = DependencyExplanation(
                     summary=_explanation_summary(analysis), action=action, source="template"
                 )
+        if resolver is not None and self.advisory_lookup is not None:
+            with scan_stage(scan_id, "advisory_lookup"):
+                lookups = {}
+                for dependency_report in reports:
+                    change = dependency_report.dependency
+                    key = (change.package_id, change.new)
+                    if key not in lookups:
+                        lookups[key] = self.advisory_lookup(change)
+                    dependency_report.advisory_lookup = lookups[key]
+        if not self.synthetic:
+            for dependency_report in reports:
+                dependency_report.security_mappings = dependency_mappings(dependency_report)
         with scan_stage(scan_id, "persist"):
             try:
                 self._store().save(report)

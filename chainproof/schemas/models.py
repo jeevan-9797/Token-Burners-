@@ -1,7 +1,7 @@
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, model_validator
 
 NonEmpty = Annotated[str, StringConstraints(min_length=1)]
 Score = Annotated[int, Field(strict=True, ge=0, le=100)]
@@ -157,6 +157,40 @@ class DependencyExplanation(ContractModel):
     source: Literal["template"]
 
 
+class SecurityMapping(ContractModel):
+    framework: Literal["OWASP Top 10:2025", "NIST CSF 2.0", "NIST SSDF 1.1"]
+    identifier: NonEmpty
+    title: NonEmpty
+    status: Literal["implemented", "partial"]
+    justification: NonEmpty
+    reference_url: HttpUrl
+    evidence: list[Evidence] = Field(default_factory=list)
+    supporting_signals: list[NonEmpty] = Field(min_length=1)
+
+
+class CVSSSeverity(ContractModel):
+    version: Literal["2.0", "3.0", "3.1", "4.0"]
+    vector: NonEmpty
+    score: Annotated[float, Field(ge=0, le=10)]
+    score_source: Literal["calculated_from_published_vector"]
+
+
+class VulnerabilityAdvisory(ContractModel):
+    advisory_id: NonEmpty
+    cve_ids: list[NonEmpty]
+    ecosystem: Ecosystem
+    package: NonEmpty
+    version: NonEmpty
+    reference_url: HttpUrl
+    cvss: list[CVSSSeverity]
+
+
+class AdvisoryLookup(ContractModel):
+    source: Literal["OSV"] = "OSV"
+    status: Literal["complete", "partial", "unavailable"]
+    advisories: list[VulnerabilityAdvisory] = Field(default_factory=list)
+
+
 class DependencyReport(ContractModel):
     dependency: DependencyChange
     coverage: Coverage
@@ -173,6 +207,10 @@ class DependencyReport(ContractModel):
     )
     remediation: NonEmpty | None = Field(default=None, exclude_if=lambda v: v is None)
     explanation: DependencyExplanation | None = Field(default=None, exclude_if=lambda v: v is None)
+    security_mappings: list[SecurityMapping] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    advisory_lookup: AdvisoryLookup | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ScanReport(ContractModel):
@@ -199,3 +237,6 @@ class ErrorResponse(ContractModel):
     code: NonEmpty
     message: NonEmpty
     details: list[ErrorDetail] = Field(default_factory=list)
+    security_mappings: list[SecurityMapping] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )

@@ -12,11 +12,105 @@ from chainproof.cli import _run_scan
 from chainproof.config import Settings
 from chainproof.main import create_app
 from chainproof.registry import isolation
+from chainproof.registry.http import RegistryHTTP
 from chainproof.registry.worker import analyze_inputs
 from chainproof.registry.workflow import _copy_consumer
 from chainproof.schemas.models import ErrorResponse
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_exact_advisories_are_additive_and_survive_restart(
+    registry_settings, inert_registry, emulated_worker, monkeypatch
+):
+    settings = registry_settings.model_copy(
+        update={"analyzer": "static", "demo_cases_enabled": True, "advisory_lookup_enabled": True}
+    )
+    queries = []
+
+    def post_json(self, url, hosts, sink, limit, body):
+        queries.append(json.loads(body))
+        sink.write(
+            json.dumps(
+                {
+                    "vulns": [
+                        {
+                            "id": "GHSA-fixture-1",
+                            "aliases": ["CVE-2025-12345", "OTHER"],
+                            "severity": [
+                                {
+                                    "type": "CVSS_V3",
+                                    "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+                                }
+                            ],
+                        },
+                        {"id": "GHSA-no-vector"},
+                        {"id": "GHSA-withdrawn", "withdrawn": "2025-01-01T00:00:00Z"},
+                    ]
+                }
+            ).encode()
+        )
+
+    monkeypatch.setattr(RegistryHTTP, "post_json", post_json)
+    with TestClient(create_app(settings)) as client:
+        demo = client.post("/v1/scans", json={"case_id": "clean"}).json()
+        demo_dependency = demo["dependencies"][0]
+        assert "advisory_lookup" not in demo_dependency
+        assert {item["identifier"] for item in demo_dependency["security_mappings"]} == {"ID.RA-07"}
+        response = client.post(
+            "/v1/registry-scans",
+            json={"ecosystem": "npm", "package": "other", "old": "1.0.0", "new": "1.0.1"},
+        )
+        assert response.status_code == 201
+        report = response.json()
+        assert report["decision"] == "ALLOW"
+        dependency = report["dependencies"][0]
+        assert dependency["score"] == 0
+        lookup = dependency["advisory_lookup"]
+        assert lookup["status"] == "complete"
+        with_cvss, without_cvss = lookup["advisories"]
+        assert with_cvss["cve_ids"] == ["CVE-2025-12345"]
+        assert with_cvss["version"] == "1.0.1" and with_cvss["cvss"][0]["score"] == 9.8
+        assert without_cvss["cvss"] == []
+        mappings = {item["identifier"]: item for item in dependency["security_mappings"]}
+        assert set(mappings) == {"ID.RA-07", "ID.RA-09", "PW.4.4"}
+        assert "verified_artifact_digest" in mappings["ID.RA-09"]["supporting_signals"]
+        assert "exact_version_advisory_match" in mappings["PW.4.4"]["supporting_signals"]
+    assert queries == [{"version": "1.0.1", "package": {"name": "other", "ecosystem": "npm"}}]
+    with TestClient(create_app(settings)) as client:
+        path = f"/v1/scans/{report['scan_id']}"
+        assert client.get(path).json() == client.get(f"{path}/report.json").json() == report
+        assert client.get("/v1/scans").json() == [report, demo]
+        run = client.get(f"{path}/report.sarif").json()["runs"][0]
+        assert run["results"] == []
+        assert run["properties"]["dependencyContext"][0]["advisory_lookup"] == lookup
+        assert "OSV advisory lookup: complete" in client.get(f"{path}/comment.md").text
+    Draft202012Validator(json.loads((ROOT / "contracts/report.schema.json").read_bytes())).validate(
+        report
+    )
+
+
+def test_integrity_error_has_a08_mapping_and_no_report(
+    registry_settings, inert_registry, emulated_worker, monkeypatch
+):
+    from chainproof.services.scan import ScanError
+
+    def mismatch(*args, **kwargs):
+        raise ScanError("INTEGRITY_MISMATCH", "The artifact digest did not match metadata.")
+
+    monkeypatch.setattr("chainproof.registry.client.RegistryClient.acquire", mismatch)
+    with TestClient(create_app(registry_settings)) as client:
+        response = client.post(
+            "/v1/registry-scans", json={"ecosystem": "npm", "package": "demo", "new": "1.0.1"}
+        )
+        assert response.status_code == 502
+        error = ErrorResponse.model_validate(response.json())
+        assert error.code == "INTEGRITY_MISMATCH"
+        assert error.security_mappings is not None
+        (mapping,) = error.security_mappings
+        assert mapping.identifier == "A08:2025"
+        assert mapping.supporting_signals == ["INTEGRITY_MISMATCH"]
+        assert client.get("/v1/scans").json() == []
 
 
 def test_registry_and_packaged_demos_share_durable_history(

@@ -72,6 +72,15 @@ def sarif_report(report: ScanReport) -> dict:
     }
     if report.source_mode == "registry":
         properties.update({"sourceMode": report.source_mode, "coverage": report.coverage})
+    context = []
+    for dependency in report.dependencies:
+        fields = dependency.model_dump(
+            mode="json", include={"security_mappings", "advisory_lookup"}
+        )
+        if fields:
+            context.append({"dependency": dependency.dependency.model_dump(mode="json"), **fields})
+    if context:
+        properties["dependencyContext"] = context
     return {
         "$schema": SARIF_SCHEMA,
         "version": "2.1.0",
@@ -154,6 +163,17 @@ def markdown_comment(report: ScanReport) -> str:
                     lines.append(f"  Evidence: {_markdown_text(location)}.")
             if dependency.remediation:
                 lines.append(f"  {_markdown_text(dependency.remediation)}")
+        for mapping in dependency.security_mappings or []:
+            label = f"{mapping.framework} {mapping.identifier} — {mapping.title}"
+            lines.append(f"  Standards: {_markdown_text(label)} ({mapping.status}).")
+        if lookup := dependency.advisory_lookup:
+            lines.append(f"  OSV advisory lookup: {lookup.status}.")
+            for advisory in lookup.advisories:
+                severity = ", ".join(
+                    f"CVSS {item.version} {item.score:g}" for item in advisory.cvss
+                )
+                label = " — ".join(filter(None, [advisory.advisory_id, severity]))
+                lines.append(f"  Advisory: {_markdown_text(label)}.")
     return "\n".join(lines) + "\n"
 
 

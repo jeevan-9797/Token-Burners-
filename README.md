@@ -73,6 +73,8 @@ For synthetic demonstrations, set `CHAINPROOF_SCAN_MODE=fixture` in `.env` and r
 
 To enable registry scans, build the local worker with `docker build -f Dockerfile.analyzer -t chainproof-analyzer:local .`, set `CHAINPROOF_REGISTRY_ENABLED=true` in real mode, and use the configured SQLite path. Submit an exact comparison to `POST /v1/registry-scans`. With Docker or its image unavailable, the API returns `503 DOCKER_UNAVAILABLE`.
 
+Set `CHAINPROOF_ADVISORY_LOOKUP_ENABLED=true` to include OSV known-vulnerability advisories and published CVSS vectors for registry target versions. The default is false. [Advisory contract](docs/CVSS_INTEGRATION.md)
+
 Set `CHAINPROOF_CORS_ORIGINS` to a JSON array of exact frontend origins, such as `["http://localhost:3000"]`. The default allows no cross-origin requests. Set `CHAINPROOF_ANALYSIS_TIMEOUT_SECONDS` to change the per-dependency analyzer deadline, which defaults to 10 seconds. Structured scan logs on stderr include the scan ID, stage, duration, and outcome.
 
 ## Reviewer dashboard
@@ -128,6 +130,8 @@ Run the dashboard checks from `web/`.
 npm test
 npm run build
 ```
+
+Run `uv run --locked python scripts/benchmark_risk_model.py` to reproduce the labelled synthetic benchmark. [Results and scope](docs/RISK_MODEL_VALIDATION.md) · [OWASP and NIST mappings](docs/SECURITY_STANDARDS_MAPPING.md)
 
 ## Release verification
 

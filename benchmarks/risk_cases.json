@@ -1,0 +1,517 @@
+{
+  "dataset": "phase7-inert-v1",
+  "origin": "Analyst-authored synthetic, isolated package and consumer source snapshots. No package archive or historical sample is used.",
+  "labelling": "Labels were specified from source intent before execution. Capability labels record additions or modifications to the benchmark target classes. Review labels encode when a reviewer should check a material capability or provenance change, or missing information. An isolated inert encoded literal is recorded but does not require review on its own.",
+  "limitations": [
+    "Deliberately selected synthetic examples, with related patterns across ecosystems and fixed well-known call sites. No independent operational prevalence estimate.",
+    "Binary triage combines WARN and BLOCK. Counts do not measure malware detection, or distinguish the optimal severity of an alert.",
+    "Static snapshots are never installed, imported or executed. Timing includes the real local analyzer and policy, excluding snapshot construction, registry transport, sandbox startup and persistence.",
+    "No weight fitting or held-out test claim is warranted."
+  ],
+  "cases": [
+    {
+      "id": "npm-readme",
+      "ecosystem": "npm",
+      "category": "documentation",
+      "expected_capabilities": [],
+      "expected_review": false,
+      "base": {
+        "README.md": "Format a number.\n"
+      },
+      "head": {
+        "README.md": "Format a number. New network call is a phrase in this example.\n"
+      }
+    },
+    {
+      "id": "pypi-changelog",
+      "ecosystem": "pypi",
+      "category": "documentation",
+      "expected_capabilities": [],
+      "expected_review": false,
+      "base": {},
+      "head": {
+        "CHANGELOG.md": "Clarify date formatting.\n"
+      }
+    },
+    {
+      "id": "npm-doc-comment",
+      "ecosystem": "npm",
+      "category": "documentation",
+      "expected_capabilities": [],
+      "expected_review": false,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "// Documentation mentions process.env.EXAMPLE.\nexport function run() { return 1; }\n"
+      }
+    },
+    {
+      "id": "pypi-docstring",
+      "ecosystem": "pypi",
+      "category": "documentation",
+      "expected_capabilities": [],
+      "expected_review": false,
+      "base": {
+        "bench_pkg/__init__.py": "def run():\n    return 1\n"
+      },
+      "head": {
+        "bench_pkg/__init__.py": "\"\"\"Explain the input format.\"\"\"\ndef run():\n    return 1\n"
+      }
+    },
+    {
+      "id": "npm-arithmetic",
+      "ecosystem": "npm",
+      "category": "functionality",
+      "expected_capabilities": [],
+      "expected_review": false,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "export function run(n = 1) { return n + 1; }\n"
+      }
+    },
+    {
+      "id": "pypi-format",
+      "ecosystem": "pypi",
+      "category": "functionality",
+      "expected_capabilities": [],
+      "expected_review": false,
+      "base": {
+        "bench_pkg/__init__.py": "def run():\n    return 1\n"
+      },
+      "head": {
+        "bench_pkg/__init__.py": "def run(n=1):\n    return str(n).zfill(3)\n"
+      }
+    },
+    {
+      "id": "npm-export",
+      "ecosystem": "npm",
+      "category": "functionality",
+      "expected_capabilities": [],
+      "expected_review": false,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "export function run() { return 1; }\nexport function double(n) { return n * 2; }\n"
+      }
+    },
+    {
+      "id": "pypi-collection",
+      "ecosystem": "pypi",
+      "category": "functionality",
+      "expected_capabilities": [],
+      "expected_review": false,
+      "base": {
+        "bench_pkg/__init__.py": "def run():\n    return 1\n"
+      },
+      "head": {
+        "bench_pkg/__init__.py": "def run():\n    return tuple(range(3))\n"
+      }
+    },
+    {
+      "id": "npm-network-unchanged",
+      "ecosystem": "npm",
+      "category": "unchanged",
+      "expected_capabilities": [],
+      "expected_review": false,
+      "base": {
+        "index.js": "export function run() { return fetch('https://fixture.invalid/status'); }\n"
+      },
+      "head": {
+        "index.js": "// Keep the same endpoint.\nexport function run() { return fetch('https://fixture.invalid/status'); }\n"
+      }
+    },
+    {
+      "id": "pypi-network-unchanged",
+      "ecosystem": "pypi",
+      "category": "unchanged",
+      "expected_capabilities": [],
+      "expected_review": false,
+      "base": {
+        "bench_pkg/__init__.py": "import urllib.request\n\ndef run():\n    return urllib.request.urlopen('https://fixture.invalid/status')\n"
+      },
+      "head": {
+        "bench_pkg/__init__.py": "import urllib.request\n\ndef run():\n    return urllib.request.urlopen('https://fixture.invalid/status')\n\ndef size():\n    return 5\n"
+      }
+    },
+    {
+      "id": "npm-hook-unchanged",
+      "ecosystem": "npm",
+      "category": "unchanged",
+      "expected_capabilities": [],
+      "expected_review": false,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "// Document the build.\nexport function run() { return 1; }\n"
+      },
+      "base_scripts": {
+        "postinstall": "echo fixture"
+      },
+      "head_scripts": {
+        "postinstall": "echo fixture"
+      }
+    },
+    {
+      "id": "pypi-env-unchanged",
+      "ecosystem": "pypi",
+      "category": "unchanged",
+      "expected_capabilities": [],
+      "expected_review": false,
+      "base": {
+        "bench_pkg/__init__.py": "import os\n\ndef run():\n    return os.getenv('CHAINPROOF_FIXTURE')\n"
+      },
+      "head": {
+        "bench_pkg/__init__.py": "# Preserve existing default.\nimport os\n\ndef run():\n    return os.getenv('CHAINPROOF_FIXTURE')\n"
+      }
+    },
+    {
+      "id": "npm-install-added",
+      "ecosystem": "npm",
+      "category": "lifecycle",
+      "expected_capabilities": [
+        "hook"
+      ],
+      "expected_review": true,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head_scripts": {
+        "install": "echo fixture"
+      },
+      "expected_reachability": "install"
+    },
+    {
+      "id": "npm-preinstall-modified",
+      "ecosystem": "npm",
+      "category": "lifecycle",
+      "expected_capabilities": [
+        "hook"
+      ],
+      "expected_review": true,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "base_scripts": {
+        "preinstall": "echo before"
+      },
+      "head_scripts": {
+        "preinstall": "echo after"
+      },
+      "expected_reachability": "install"
+    },
+    {
+      "id": "pypi-build-script",
+      "ecosystem": "pypi",
+      "category": "lifecycle",
+      "expected_capabilities": [
+        "hook"
+      ],
+      "expected_review": true,
+      "base": {
+        "setup.py": "from setuptools import setup\nsetup(name='bench-pkg')\n"
+      },
+      "head": {
+        "setup.py": "from setuptools import setup\nprint('inert build fixture')\nsetup(name='bench-pkg')\n"
+      },
+      "expected_reachability": "install"
+    },
+    {
+      "id": "npm-fetch-reachable",
+      "ecosystem": "npm",
+      "category": "network",
+      "expected_capabilities": [
+        "network"
+      ],
+      "expected_review": true,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "export function run() { return fetch('https://fixture.invalid/status'); }\n"
+      },
+      "app": {
+        "app.js": "import {run} from 'bench-pkg';\nrun();\n"
+      },
+      "expected_reachability": "call"
+    },
+    {
+      "id": "pypi-urlopen-reachable",
+      "ecosystem": "pypi",
+      "category": "network",
+      "expected_capabilities": [
+        "network"
+      ],
+      "expected_review": true,
+      "base": {
+        "bench_pkg/__init__.py": "def run():\n    return 1\n"
+      },
+      "head": {
+        "bench_pkg/__init__.py": "import urllib.request\n\ndef run():\n    return urllib.request.urlopen('https://fixture.invalid/status')\n"
+      },
+      "app": {
+        "app.py": "from bench_pkg import run\nrun()\n"
+      },
+      "expected_reachability": "call"
+    },
+    {
+      "id": "npm-fetch-unresolved",
+      "ecosystem": "npm",
+      "category": "reachability",
+      "expected_capabilities": [
+        "network"
+      ],
+      "expected_review": true,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "export function run() { return fetch('https://unresolved.invalid/'); }\n"
+      },
+      "expected_reachability": "unknown",
+      "expected_coverage": "partial"
+    },
+    {
+      "id": "pypi-requests-unresolved",
+      "ecosystem": "pypi",
+      "category": "reachability",
+      "expected_capabilities": [
+        "network"
+      ],
+      "expected_review": true,
+      "base": {
+        "bench_pkg/__init__.py": "def run():\n    return 1\n"
+      },
+      "head": {
+        "bench_pkg/__init__.py": "import requests\n\ndef run():\n    return requests.get('https://unresolved.invalid/')\n"
+      },
+      "expected_reachability": "unknown",
+      "expected_coverage": "partial"
+    },
+    {
+      "id": "npm-environment",
+      "ecosystem": "npm",
+      "category": "environment",
+      "expected_capabilities": [
+        "environment"
+      ],
+      "expected_review": true,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "export function run() { return process.env.CHAINPROOF_FIXTURE; }\n"
+      },
+      "app": {
+        "app.js": "import { run } from 'bench-pkg';\nrun();\n"
+      }
+    },
+    {
+      "id": "pypi-environment",
+      "ecosystem": "pypi",
+      "category": "environment",
+      "expected_capabilities": [
+        "environment"
+      ],
+      "expected_review": true,
+      "base": {
+        "bench_pkg/__init__.py": "def run():\n    return 1\n"
+      },
+      "head": {
+        "bench_pkg/__init__.py": "import os\n\ndef run():\n    return os.getenv('CHAINPROOF_FIXTURE')\n"
+      },
+      "app": {
+        "app.py": "from bench_pkg import run\nrun()\n"
+      }
+    },
+    {
+      "id": "npm-credential-path",
+      "ecosystem": "npm",
+      "category": "credential",
+      "expected_capabilities": [
+        "credential"
+      ],
+      "expected_review": true,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "import fs from 'node:fs';\nexport function run() { return fs.readFileSync('/fixture/.ssh/id_rsa'); }\n"
+      }
+    },
+    {
+      "id": "pypi-credential-path",
+      "ecosystem": "pypi",
+      "category": "credential",
+      "expected_capabilities": [
+        "credential"
+      ],
+      "expected_review": true,
+      "base": {
+        "bench_pkg/__init__.py": "def run():\n    return 1\n"
+      },
+      "head": {
+        "bench_pkg/__init__.py": "from pathlib import Path\n\ndef run():\n    return Path('/fixture/.ssh/id_rsa').read_text()\n"
+      }
+    },
+    {
+      "id": "npm-process",
+      "ecosystem": "npm",
+      "category": "process",
+      "expected_capabilities": [
+        "process"
+      ],
+      "expected_review": true,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "import { spawn } from 'node:child_process';\nexport function run() { return spawn('echo', ['fixture']); }\n"
+      }
+    },
+    {
+      "id": "pypi-process",
+      "ecosystem": "pypi",
+      "category": "process",
+      "expected_capabilities": [
+        "process"
+      ],
+      "expected_review": true,
+      "base": {
+        "bench_pkg/__init__.py": "def run():\n    return 1\n"
+      },
+      "head": {
+        "bench_pkg/__init__.py": "import subprocess\n\ndef run():\n    return subprocess.run(['echo', 'fixture'])\n"
+      }
+    },
+    {
+      "id": "npm-repository-change",
+      "ecosystem": "npm",
+      "category": "provenance",
+      "expected_capabilities": [],
+      "expected_review": true,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head_meta": {
+        "repository": "fixture/new-origin",
+        "maintainers": [
+          "maintainer-a"
+        ]
+      }
+    },
+    {
+      "id": "pypi-maintainer-change",
+      "ecosystem": "pypi",
+      "category": "provenance",
+      "expected_capabilities": [],
+      "expected_review": true,
+      "base": {
+        "bench_pkg/__init__.py": "def run():\n    return 1\n"
+      },
+      "head": {
+        "bench_pkg/__init__.py": "def run():\n    return 1\n"
+      },
+      "head_meta": {
+        "repository": "fixture/origin",
+        "maintainers": [
+          "maintainer-b"
+        ]
+      }
+    },
+    {
+      "id": "npm-encoded-text",
+      "ecosystem": "npm",
+      "category": "obfuscation",
+      "expected_capabilities": [
+        "obfuscation"
+      ],
+      "expected_review": false,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "export function run() { return Buffer.from('Q2hhaW5Qcm9vZiBpbmVydCBzYW1wbGUgdGV4dA==', 'base64'); }\n"
+      },
+      "app": {
+        "app.js": "import {run} from 'bench-pkg';\nrun();\n"
+      }
+    },
+    {
+      "id": "pypi-encoded-text",
+      "ecosystem": "pypi",
+      "category": "obfuscation",
+      "expected_capabilities": [
+        "obfuscation"
+      ],
+      "expected_review": false,
+      "base": {
+        "bench_pkg/__init__.py": "def run():\n    return 1\n"
+      },
+      "head": {
+        "bench_pkg/__init__.py": "import base64\n\ndef run():\n    return base64.b64decode('Rml4dHVyZSB0ZXh0IGZvciBzdGF0aWMgcmV2aWV3')\n"
+      },
+      "app": {
+        "app.py": "from bench_pkg import run\nrun()\n"
+      }
+    },
+    {
+      "id": "npm-truncated-source",
+      "ecosystem": "npm",
+      "category": "partial",
+      "expected_capabilities": [],
+      "expected_review": true,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "export function run( {\n"
+      },
+      "expected_coverage": "partial"
+    },
+    {
+      "id": "pypi-missing-provenance",
+      "ecosystem": "pypi",
+      "category": "partial",
+      "expected_capabilities": [],
+      "expected_review": true,
+      "base": {
+        "bench_pkg/__init__.py": "def run():\n    return 1\n"
+      },
+      "head": {
+        "bench_pkg/__init__.py": "def run():\n    return 1\n"
+      },
+      "head_meta": null,
+      "expected_coverage": "partial"
+    },
+    {
+      "id": "npm-network-and-env",
+      "ecosystem": "npm",
+      "category": "combined",
+      "expected_capabilities": [
+        "network",
+        "environment"
+      ],
+      "expected_review": true,
+      "base": {
+        "index.js": "export function run() { return 1; }\n"
+      },
+      "head": {
+        "index.js": "export function run() {\n    const region = process.env.CHAINPROOF_REGION;\n    return fetch('https://fixture.invalid/' + region);\n}\n"
+      }
+    }
+  ]
+}

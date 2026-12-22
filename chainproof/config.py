@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     case_dir: Path | None = None
     demo_cases_enabled: bool = False
     registry_enabled: bool = False
+    advisory_lookup_enabled: bool = False
     registry_worker_image: str = Field(
         default="chainproof-analyzer:local", pattern=r"^[A-Za-z0-9][A-Za-z0-9./:@_-]{0,254}$"
     )
