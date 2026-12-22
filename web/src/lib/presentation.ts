@@ -7,8 +7,18 @@ export function packageLine({ dependency: d }: DependencyReport): string {
   return `${d.package} ${versions}, ${ecosystemName[d.ecosystem]}`;
 }
 
+const DEMO_CASES = ["clean", "review", "hook", "hook_fixed"];
+
+/** In real mode the packaged demos have synthetic: false, so check the case ID too. */
+export function isDemo(report: ScanReport): boolean {
+  return (
+    report.synthetic ||
+    (report.source_mode !== "registry" && DEMO_CASES.includes(report.case_id))
+  );
+}
+
 export function sourceLabel(report: ScanReport): string {
-  if (report.synthetic) return "Demo data";
+  if (isDemo(report)) return "Demo data";
   return report.source_mode === "registry" ? "Live registry" : "Local snapshot";
 }
 

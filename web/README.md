@@ -8,10 +8,11 @@ Needs Node 22.12 or newer. Start the backend first, from a checkout of the `back
 
 ```powershell
 uv sync --locked --python 3.11
-$env:CHAINPROOF_SCAN_MODE="fixture"
-$env:CHAINPROOF_CORS_ORIGINS='["http://localhost:3000"]'
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 uv run --locked uvicorn chainproof.main:app --host 127.0.0.1 --port 8000
 ```
+
+Set `CHAINPROOF_REGISTRY_ENABLED=true` in `.env` for live scans.
 
 Then, in this folder:
 
@@ -43,6 +44,6 @@ To use another backend, copy `.env.example` to `.env` and change `VITE_API_BASE_
 
 ## Known limits
 
-- Fixture mode serves the demo cases but not registry scans. Real mode serves registry scans but not the packaged demo cases.
+- Live scans need Docker; the demo cases do not.
 - The API has no path field. The chain comes from `lifecycle_hook` or the text after `via` in `Evidence.message`.
 - "Why it matters" text is fixed per finding type in `src/lib/presentation.ts`.

@@ -127,3 +127,9 @@ test("shows empty history, missing reports and scans with no updates", async () 
   open("/scans/x", () => json({ ...clean, dependencies: [] }));
   await waitFor(() => expect(screen.getByText("No dependency updates were found.")).toBeTruthy());
 });
+
+test("treats packaged cases from a real-mode server as demos", async () => {
+  open("/scans/x", () => json({ ...hook, synthetic: false }));
+  expect(await screen.findByText("Demo data")).toBeTruthy();
+  expect(await button("Scan the corrected version")).toBeTruthy();
+});

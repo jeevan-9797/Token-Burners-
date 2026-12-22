@@ -5,7 +5,7 @@ import type { ScanReport } from "../api/types";
 import { DependencySection } from "../components/DependencySection";
 import { Icon } from "../components/Icon";
 import { Loading, ScanFailed } from "../components/ScanStates";
-import { packageLine, sourceLabel } from "../lib/presentation";
+import { isDemo, packageLine, sourceLabel } from "../lib/presentation";
 import { errorText } from "../lib/report";
 import { useTitle } from "../lib/useTitle";
 import { useScan } from "../lib/useScan";
@@ -105,7 +105,7 @@ function Report({ scanId }: { scanId: string }) {
       <main className="wrap page">
         <p className="source">
           <span className="source-tag">{sourceLabel(report)}</span>
-          {report.synthetic && <span className="muted">Prepared example, not a real package.</span>}
+          {isDemo(report) && <span className="muted">Prepared example, not a real package.</span>}
         </p>
 
         {dependencies.length === 0 && (
@@ -122,7 +122,7 @@ function Report({ scanId }: { scanId: string }) {
           />
         ))}
 
-        {report.synthetic && report.case_id === "hook" && (
+        {isDemo(report) && report.case_id === "hook" && (
           <section className="ruled">
             <button type="button" className="button primary" onClick={runFixed}>
               Scan the corrected version
