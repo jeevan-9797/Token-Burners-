@@ -1,4 +1,4 @@
-# Phase 5 demo runbook
+# ChainProof demo runbook
 
 ## One server for the frontend
 
@@ -29,6 +29,8 @@ Send each case ID to `POST http://127.0.0.1:8000/v1/scans` as JSON, for example 
 | `hook_fixed` | 0 ALLOW |
 
 The real static analyzer runs on the packaged snapshots. `hook_fixed` compares 1.0.1 to corrected 1.0.2. Set the frontend registry form to `POST /v1/registry-scans` on the same base URL. Completed scans from both routes appear in `GET /v1/scans` and survive restart. The packaged demos work without a Docker worker. Registry scans require one and return `503 DOCKER_UNAVAILABLE` when it is unavailable.
+
+For the dashboard, use the frontend revision `450937aa630b14aadbc357f75aac84cc86379fe2` in a separate checkout. In its `web/` directory, set `VITE_API_BASE_URL=http://127.0.0.1:8000` in `.env`, then run `npm ci` and `npm run dev`. Open `http://localhost:3000` with the CORS origin above. The report for `hook` includes a button to scan the corrected `hook_fixed` release.
 
 For custom local cases, put bundles under `CHAINPROOF_CASE_DIR`. Local descriptors take precedence over matching packaged IDs, and descriptor errors are returned to the caller.
 
@@ -71,3 +73,5 @@ uv run --locked chainproof scan --base base/package-lock.json --head head/packag
 ```
 
 Optionally add `--app path/to/consumer` to supply consumer source for reachability. The HTTP endpoint has no consumer path input. Inspect the observed coverage, risk score, reason codes, and artifact integrity records. Use JSON stage logs to record acquisition and analysis durations. Treat HTTP 503 `DOCKER_UNAVAILABLE` or CLI exit 2 as an environment blocker. Registry connectivity and artifact verification alone leave the live risk result unmeasured.
+
+On a laptop without Docker, run the prepared demo and use the verified CI artifact for the live portion. Run `51058813560` observed **0 ALLOW** with complete coverage for `is-number` and **0 WARN** with partial provenance coverage for `six`. The downloaded artifact includes both sets of reports. [Docker CI run and artifact](https://github.com/jeevan-9797/Token-Burners-/actions/runs/51058813560) · [Release verification details](BACKEND_FINAL_REPORT.md)

@@ -64,8 +64,15 @@ Commit regenerated contract files with changes to their source models or routes.
 
 `uv run --locked pytest tests/test_real_integration.py` exercises the actual analyzer and SQLite using locally generated inert npm and PyPI snapshots. It covers reachability, evidence, durable retrieval, exports, and failure handling.
 
+## Release verification
+
+The controlled four-case demo passed in one backend instance and in the frontend browser test. The corrected case is `hook_fixed` at **0 ALLOW**, comparing `demo-lib` 1.0.1 → 1.0.2. GitHub Actions verified actual Docker isolation and both live registry comparisons on backend runtime commit `26f6ff7172cd62ae27044398ef3bed8188b0f8be`. Dashboard integrity rendering, the dependency-PR gate, and public deployment remain open. [Docker CI run](https://github.com/jeevan-9797/Token-Burners-/actions/runs/51058813560)
+
 - [API contract and synthetic examples](docs/API_CONTRACT.md)
 - [Analyzer and store interfaces and team handoff](docs/INTEGRATION_CONTRACT.md)
 - [Registry acquisition and limits](docs/REGISTRY_ACQUISITION.md)
 - [Analyzer isolation and Docker setup](docs/ANALYZER_ISOLATION.md)
 - [Offline and registry demonstration runbook](docs/DEMO_RUNBOOK.md)
+- [Backend final report](docs/BACKEND_FINAL_REPORT.md)
+- [Release readiness and security limits](docs/RELEASE_READINESS.md)
+- [Team handoff](docs/TEAM_HANDOFF.md)
