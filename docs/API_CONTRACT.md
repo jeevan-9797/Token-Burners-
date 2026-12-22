@@ -15,9 +15,13 @@ The local app exposes Swagger UI at `/docs` and the machine-readable API at `/op
 
 Send `Content-Type: application/json` and a body such as `{"case_id":"hook"}`. `case_id` starts with a lowercase letter and can contain up to 64 lowercase letters, digits, underscores, and hyphens. A completed ALLOW, WARN, or BLOCK scan returns 201. Save the returned opaque `scan_id` for retrieval and downloads. The list endpoint accepts `limit` from 1 to 100 and defaults to 20.
 
-In configured real mode, post a case ID registered in the server-side catalog. The backend analyzes the prepared snapshots, persists the report in SQLite, and sets `synthetic: false`. The same scan IDs are available after restart when the server reuses the database. Duplicate scan IDs and failed transactions return `503 STORE_UNAVAILABLE`.
+In configured real mode, post a case ID registered in the server-side catalog. Enable `CHAINPROOF_DEMO_CASES_ENABLED=true` to register `clean`, `review`, `hook`, and `hook_fixed` alongside custom prepared cases. The setting defaults to disabled. The static analyzer reads packaged and custom prepared snapshots. Both have `synthetic: false` and omit the registry source marker. Registry scans on the same instance use Docker and set `source_mode: "registry"`.
 
-Enable fixture mode via `CHAINPROOF_SCAN_MODE=fixture` to use `clean`, `review`, `hook`, and `hook_fixed`. The correction compares the flagged npm `demo-lib` version 1.0.1 with version 1.0.2, which removes the install script and retains the same repository metadata. The static analyzer and policy engine compute the result from these packaged snapshots. Display a synthetic badge for all four cases. History is per process in fixture mode.
+An explicitly injected case provider replaces the configured catalog. Otherwise, the server tries `CHAINPROOF_CASE_DIR` first and uses the enabled packaged catalog only when the local descriptor is absent. An invalid or unreadable descriptor returns its existing error. With a catalog configured, a case ID absent from all applicable providers returns `422 UNKNOWN_CASE`.
+
+Both real-mode routes persist to the same SQLite database and appear together in `GET /v1/scans`. The same scan IDs are available after restart when the server reuses the database. Duplicate scan IDs and failed transactions return `503 STORE_UNAVAILABLE`.
+
+Fixture mode still exposes the four IDs, labels their reports `synthetic: true`, and keeps history in memory per process.
 
 ## Registry scans
 
@@ -43,7 +47,7 @@ Each dependency entry includes `dependency` (package identity, `old`, `new`, and
 ## Frontend integration
 
 1. Configure `CHAINPROOF_CORS_ORIGINS` as a JSON array containing the UI's exact origin, including scheme and port. Point the UI's API base URL at the running backend.
-2. For the demo selector send `POST /v1/scans` with `{"case_id":"hook"}`. The corrected re-scan button sends `{"case_id":"hook_fixed"}` to the same endpoint. Use the registry endpoint for the exact comparison form.
+2. On the combined real-mode server, send `POST /v1/scans` with `{"case_id":"hook"}` for the demo and `{"case_id":"hook_fixed"}` for the corrected comparison. Send the exact package comparison form to `POST /v1/registry-scans` on that same server.
 3. On `201`, render the returned scan and dependency decisions and keep `scan_id`. Use `GET /v1/scans/{id}` for the detail page and `GET /v1/scans/{id}/report.json` for the JSON download. Render other statuses as an `ErrorResponse`, including `503 DOCKER_UNAVAILABLE`. A technical failure has no scan decision.
 4. Treat `dependency.explanation` as optional on each item of `report.dependencies`. Render `summary` and `action` as plain text. An older report can omit the explanation. Display the policy badge using `decision`.
 
@@ -101,7 +105,9 @@ These synthetic fixtures for local development and tests set `synthetic` to `tru
 | [hook](../contracts/hook.json) | 70 BLOCK |
 | [clean](../contracts/clean.json) | 0 ALLOW |
 | [review](../contracts/review.json) | 51 WARN |
-| `hook_fixed` | ALLOW computed from the corrected snapshots |
+| `hook_fixed` | 0 ALLOW |
+
+`hook_fixed` compares the flagged npm `demo-lib` 1.0.1 with corrected 1.0.2. The corrected release removes the install hook and retains the same repository metadata. The analyzer and policy engine compute the score from these snapshots.
 
 The [report schema](../contracts/report.schema.json) covers the complete report and nested dependency, factor, and evidence models. Enums are case-sensitive.
 

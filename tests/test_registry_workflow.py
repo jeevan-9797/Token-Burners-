@@ -19,6 +19,57 @@ from chainproof.schemas.models import ErrorResponse
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_registry_and_packaged_demos_share_durable_history(
+    registry_settings, inert_registry, emulated_worker
+):
+    settings = registry_settings.model_copy(
+        update={"analyzer": "static", "demo_cases_enabled": True}
+    )
+    with TestClient(create_app(settings)) as client:
+        demo = client.post("/v1/scans", json={"case_id": "hook_fixed"})
+        registry = client.post(
+            "/v1/registry-scans",
+            json={"ecosystem": "npm", "package": "demo", "old": "1.0.0", "new": "1.0.1"},
+        )
+        assert demo.status_code == registry.status_code == 201
+        assert demo.json()["synthetic"] is False
+        assert "source_mode" not in demo.json()
+        assert registry.json()["source_mode"] == "registry"
+        assert client.get("/v1/scans").json() == [registry.json(), demo.json()]
+        assert len(emulated_worker) == 1 and len(inert_registry) == 4
+
+    with TestClient(create_app(settings)) as restarted:
+        assert restarted.get("/v1/scans").json() == [registry.json(), demo.json()]
+        for report in (demo.json(), registry.json()):
+            assert report["dependencies"][0]["explanation"]["source"] == "template"
+            path = f"/v1/scans/{report['scan_id']}"
+            assert restarted.get(path).json() == report
+            assert restarted.get(f"{path}/report.json").json() == report
+
+
+def test_packaged_demos_work_when_docker_is_unavailable(
+    registry_settings, inert_registry, monkeypatch
+):
+    settings = registry_settings.model_copy(
+        update={"analyzer": "static", "demo_cases_enabled": True}
+    )
+
+    def no_docker(*args, **kwargs):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(isolation, "_command", no_docker)
+    with TestClient(create_app(settings)) as client:
+        demo = client.post("/v1/scans", json={"case_id": "clean"})
+        registry = client.post(
+            "/v1/registry-scans", json={"ecosystem": "npm", "package": "demo", "new": "1.0.1"}
+        )
+        assert demo.status_code == 201
+        assert registry.status_code == 503
+        assert registry.json()["code"] == "DOCKER_UNAVAILABLE"
+        assert client.get("/v1/scans").json() == [demo.json()]
+    assert not inert_registry
+
+
 @pytest.fixture
 def registry_settings(tmp_path, monkeypatch):
     database = tmp_path / "reports.sqlite3"

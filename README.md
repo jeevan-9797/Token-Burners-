@@ -11,7 +11,7 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run th
 ```powershell
 uv python install 3.11
 uv sync --locked --python 3.11
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 uv run --locked uvicorn chainproof.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -19,7 +19,9 @@ Open [health](http://127.0.0.1:8000/health), [Swagger UI](http://127.0.0.1:8000/
 
 The copy command uses PowerShell. On macOS or Linux, use `cp .env.example .env`. Process environment variables take precedence over `.env`.
 
-The example `.env` enables the static analyzer and SQLite in real mode. Put prepared bundles in `.chainproof/cases/<case_id>/bundle.json` and keep the unpacked snapshots within each case directory. The backend creates `.chainproof/reports.sqlite3` and its parent directory as needed. Keep the database path on durable local storage and reuse it after a restart. The integration contract describes the bundle format and adapter configuration.
+The example `.env` enables the static analyzer, SQLite, and the four packaged demonstrations in real mode. To enable both demo and registry routes on the same server, also set `CHAINPROOF_REGISTRY_ENABLED=true`. [Exact settings and requests](docs/DEMO_RUNBOOK.md)
+
+Put custom prepared bundles in `.chainproof/cases/<case_id>/bundle.json` and keep the unpacked snapshots within each case directory. A local descriptor takes precedence over a packaged ID. The packaged catalog is disabled by default outside the example configuration. Both routes save completed reports in `.chainproof/reports.sqlite3`. Reuse the same database file after restarting to retain history.
 
 For synthetic demonstrations, set `CHAINPROOF_SCAN_MODE=fixture` in `.env` and restart. POST `{"case_id":"hook"}` to `/v1/scans`. Fixture reports set `synthetic: true` and history is held in memory per process.
 
@@ -33,7 +35,7 @@ Set `CHAINPROOF_CORS_ORIGINS` to a JSON array of exact frontend origins, such as
 uv run --locked python -m chainproof scan --bundle cases/hook --out out
 ```
 
-The checked-in bundle explicitly selects a synthetic case. Use `cases/clean`, `cases/review`, or `cases/hook`. For prepared source, pass `--bundle .chainproof/cases/<case_id>` with real-mode configuration. For registry acquisition, use two npm v3 lockfiles or two exact-pin PyPI requirements files.
+The checked-in bundle explicitly selects a synthetic case. Use `cases/clean`, `cases/review`, `cases/hook`, or `cases/hook_fixed`. For prepared source, pass `--bundle .chainproof/cases/<case_id>` with real-mode configuration. For registry acquisition, use two npm v3 lockfiles or two exact-pin PyPI requirements files.
 
 ```sh
 uv run --locked chainproof scan --base base/package-lock.json --head head/package-lock.json --ecosystem npm --out out
