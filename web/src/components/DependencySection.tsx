@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import type { DependencyReport, Evidence } from "../api/types";
 import { changeTag, headline, packageLine, whyItMatters } from "../lib/presentation";
 import { actionText, evidenceChain, evidenceTitle, reasonText, scoreBreakdown } from "../lib/report";
+import { ArtifactIntegrity } from "./ArtifactIntegrity";
 import { Icon } from "./Icon";
 
 function EvidenceRow({ item }: { item: Evidence }) {
@@ -49,9 +50,11 @@ function Chain({ nodes }: { nodes: string[] }) {
 export function DependencySection({
   report,
   showIdentity,
+  fromRegistry,
 }: {
   report: DependencyReport;
   showIdentity: boolean;
+  fromRegistry: boolean;
 }) {
   const Heading = showIdentity ? "h2" : "h1";
   const breakdown = scoreBreakdown(report);
@@ -82,7 +85,7 @@ export function DependencySection({
 
       {report.coverage === "partial" && showIdentity && (
         <p className="with-icon warn-icon">
-          <Icon name="alert" /> Some code could not be checked or traced.
+          <Icon name="alert" /> Some checks could not be completed.
         </p>
       )}
 
@@ -139,6 +142,8 @@ export function DependencySection({
           </div>
         </dl>
       </section>
+
+      {(fromRegistry || report.artifacts) && <ArtifactIntegrity report={report} />}
     </article>
   );
 }

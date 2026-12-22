@@ -1,0 +1,80 @@
+{
+    "schema_version": "1.0",
+    "scan_id": "a7d9112a-da52-4095-9f7b-7d0995b7fc6f",
+    "case_id": "registry",
+    "synthetic": false,
+    "decision": "WARN",
+    "dependencies": [
+        {
+            "dependency": {
+                "package_id": "pypi:six",
+                "package": "six",
+                "ecosystem": "pypi",
+                "install_path": null,
+                "change": "upgrade",
+                "old": "1.16.0",
+                "new": "1.17.0"
+            },
+            "coverage": "partial",
+            "reachability": "none",
+            "factors": {
+                "C": 0,
+                "P": 0,
+                "R": 0,
+                "O": 0,
+                "E": 0
+            },
+            "score": 0,
+            "decision": "WARN",
+            "reasons": [
+                "PARTIAL_COVERAGE"
+            ],
+            "evidence": [
+                {
+                    "path": "metadata.json",
+                    "line": null,
+                    "message": "registry maintainer metadata unavailable"
+                },
+                {
+                    "path": "metadata.json",
+                    "line": null,
+                    "message": "registry repository metadata unavailable"
+                }
+            ],
+            "new_capabilities": [],
+            "artifacts": [
+                {
+                    "ecosystem": "pypi",
+                    "package": "six",
+                    "version": "1.16.0",
+                    "sha256": "8abb2f1d86890a2dfb989f9a77cfcfd3e47c2a354b01111771326f8aa26e0254",
+                    "integrity": "verified",
+                    "verified_against": [
+                        "registry"
+                    ],
+                    "source": "files.pythonhosted.org"
+                },
+                {
+                    "ecosystem": "pypi",
+                    "package": "six",
+                    "version": "1.17.0",
+                    "sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274",
+                    "integrity": "verified",
+                    "verified_against": [
+                        "registry"
+                    ],
+                    "source": "files.pythonhosted.org"
+                }
+            ],
+            "severity": "warning",
+            "remediation": "Review evidence and coverage before approving the update.",
+            "explanation": {
+                "summary": "Analysis coverage is partial and requires manual review (metadata.json; e1, e2).",
+                "action": "Review evidence and coverage before approving the update.",
+                "source": "template"
+            }
+        }
+    ],
+    "source_mode": "registry",
+    "coverage": "partial"
+}

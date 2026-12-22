@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 import clean from "./api/__fixtures__/clean.json";
 import hook from "./api/__fixtures__/hook.json";
 import hookFixed from "./api/__fixtures__/hook_fixed.json";
+import registryNpm from "./api/__fixtures__/registry_is_number.json";
+import registryPypi from "./api/__fixtures__/registry_six.json";
 import review from "./api/__fixtures__/review.json";
 import { App } from "./App";
 
@@ -132,4 +134,43 @@ test("treats packaged cases from a real-mode server as demos", async () => {
   open("/scans/x", () => json({ ...hook, synthetic: false }));
   expect(await screen.findByText("Demo data")).toBeTruthy();
   expect(await button("Scan the corrected version")).toBeTruthy();
+});
+
+test("shows version, integrity, source and digest for every registry artifact", async () => {
+  open("/scans/x", () => json(registryNpm));
+  const section = within(await screen.findByRole("region", { name: "Package file integrity" }));
+  expect(screen.getByText("Live registry")).toBeTruthy();
+  expect(section.getAllByText("Checksum verified")).toHaveLength(2);
+  expect(section.getAllByText("Registry checksum")).toHaveLength(2);
+  for (const artifact of registryNpm.dependencies[0].artifacts) {
+    expect(section.getByText(artifact.version)).toBeTruthy();
+    expect(section.getByText(artifact.sha256)).toBeTruthy();
+  }
+});
+
+test("keeps verified files separate from a partial provenance WARN", async () => {
+  open("/scans/x", () => json(registryPypi));
+  expect(await screen.findByText("WARN")).toBeTruthy();
+  expect(screen.getByText(/Partial coverage/)).toBeTruthy();
+  expect(screen.getAllByText("Checksum verified")).toHaveLength(2);
+  expect(screen.getByText(/does not mean the publisher or the code is safe/)).toBeTruthy();
+  expect(screen.getAllByText(/could not check this/)).toHaveLength(2);
+  expect(screen.queryByText(/publish this package changed/)).toBeNull();
+});
+
+test("never implies integrity that the report does not state", async () => {
+  const report = structuredClone(registryNpm);
+  report.dependencies[0].artifacts[0].integrity = "failed";
+  report.dependencies[0].artifacts[1].verified_against = ["registry", "lockfile"];
+  open("/scans/x", () => json(report));
+  expect(await screen.findByText("Checksum not verified")).toBeTruthy();
+  expect(screen.getByText("Registry checksum, Lockfile checksum")).toBeTruthy();
+  cleanup();
+  report.dependencies[0].artifacts = [];
+  open("/scans/x", () => json(report));
+  expect(await screen.findByText(/no integrity details/)).toBeTruthy();
+  cleanup();
+  open("/scans/x", () => json(hook));
+  await screen.findByText("BLOCK");
+  expect(screen.queryByText("Package file integrity")).toBeNull();
 });
