@@ -1,4 +1,4 @@
-import data from "../data/benchmark.json";
+import data from "../../../benchmarks/risk_model_results.json";
 import type { FactorKey } from "../api/types";
 import { useTitle } from "../lib/useTitle";
 
@@ -34,19 +34,19 @@ function transitions(factor: FactorKey): string {
   return changes.map(([name, count]) => `${count} ${name.replace("->", " → ")}`).join(", ") || "None";
 }
 
-function missReason(item: (typeof data.missed_cases)[number]): string {
+function missReason(item: (typeof data.cases)[number]): string {
   const missed = item.expected_capabilities.filter(
     (name) => !(item.observed_capabilities as string[]).includes(name),
   );
   const parts = [];
   if (missed.length > 0) parts.push(`did not detect: ${missed.join(", ")}`);
   if (item.expected_review && !item.observed_review) {
-    parts.push(`gave ${item.decision} at ${item.score}/100, but a person should review it`);
+    parts.push(`gave ${item.report.decision} at ${item.report.score}/100, but a person should review it`);
   }
   return parts.join("; ");
 }
 
-/** Reads a committed snapshot of the backend's benchmark. The API does not serve these results. */
+/** Displays the same committed results that the backend reproducibility test checks. */
 export function BenchmarkPage() {
   useTitle("Benchmark");
   return (
@@ -96,11 +96,14 @@ export function BenchmarkPage() {
       <section className="ruled" aria-label="What it missed">
         <h2>What it missed</h2>
         <ul className="plain-list">
-          {data.missed_cases.map((item) => (
-            <li key={item.id}>
-              <code>{item.id}</code>: {missReason(item)}
-            </li>
-          ))}
+          {data.cases.map((item) => {
+            const reason = missReason(item);
+            return reason ? (
+              <li key={item.id}>
+                <code>{item.id}</code>: {reason}
+              </li>
+            ) : null;
+          })}
         </ul>
       </section>
 
@@ -147,8 +150,8 @@ export function BenchmarkPage() {
       </section>
 
       <footer className="note">
-        Saved results from backend commit <code>{data.source.commit}</code>, file{" "}
-        <code>{data.source.file}</code>. Average analysis time was{" "}
+        Saved results from dataset <code>{data.dataset.dataset}</code> in{" "}
+        <code>benchmarks/risk_model_results.json</code>. Average analysis time was{" "}
         {data.timing.average_scan_ms.toFixed(0)} ms per example, without downloads or Docker
         startup. Examples cover npm and PyPI and never ran any package code.
       </footer>

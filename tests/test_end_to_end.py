@@ -271,4 +271,13 @@ def test_dashboard_sample_report_matches_the_backend(run, case):
     # The only allowed differences: a new ID per scan, and the samples' fixture-mode demo label.
     assert sample.pop("scan_id") and actual.pop("scan_id")
     assert (sample.pop("synthetic"), actual.pop("synthetic")) == (True, False)
+    # The fixture-mode samples predate real-mode standards annotations.
+    (saved,) = actual["dependencies"]
+    mappings = {item["identifier"]: item for item in saved.pop("security_mappings")}
+    risk_review = {"A03:2025", "ID.RA-06", "PW.4.4"} if case in {"hook", "review"} else set()
+    assert set(mappings) == {"ID.RA-07"} | risk_review
+    assert mappings["ID.RA-07"]["status"] == "partial"
+    if risk_review:
+        assert all(item in saved["evidence"] for item in mappings["A03:2025"]["evidence"])
+        assert len(mappings["A03:2025"]["evidence"]) == len(saved["evidence"])
     assert sample == actual

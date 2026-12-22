@@ -129,7 +129,9 @@ jobs:
             --outputFile.junit="$RUNNER_TEMP/frontend-results/junit.xml"
       - name: Check types and build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: npm run build
+        run: |
+          npm run lint
+          npm run build
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -139,12 +141,58 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  dependency-scan:
+    name: Dependency scan
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check for supported modified manifests
+        id: pairs
+        run: |
+          set -euo pipefail
+          files="$(git diff --no-renames --diff-filter=M --name-only HEAD^1 HEAD -- +            ':(glob)**/package-lock.json' ':(glob)**/requirements.txt')"
+          if [[ -n "$files" ]]; then echo "available=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: steps.pairs.outputs.available == 'true'
+        with:
+          version: "0.13.7"
+          enable-cache: false
+      - name: Build Docker worker and scan supported changes
+        if: steps.pairs.outputs.available == 'true'
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          uv python install 3.11
+          uv sync --locked --python 3.11 --no-build --no-install-project
+          docker build -f Dockerfile.analyzer -t chainproof-analyzer:local .
+          uv run --no-sync python scripts/scan_dependency_pr.py --out "$RUNNER_TEMP/chainproof-pr"
+      - name: Upload dependency evidence
+        if: always() && steps.pairs.outputs.available == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-scan-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/chainproof-pr/*/report.json
+            ${{ runner.temp }}/chainproof-pr/*/report.sarif
+            ${{ runner.temp }}/chainproof-pr/*/comment.md
+            ${{ runner.temp }}/chainproof-pr/*/path.json
+            ${{ runner.temp }}/chainproof-pr/*/error.json
+            ${{ runner.temp }}/chainproof-pr/*/scan.log
+          if-no-files-found: warn
+          retention-days: 14
+
   # Make this the required check. GitHub treats a skipped job as passing, so this job always runs
   # and accepts only "success" from every other job.
   result:
     name: Result
     if: always()
-    needs: [dependency-changes, backend, frontend]
+    needs: [dependency-changes, dependency-scan, backend, frontend]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -152,18 +200,20 @@ jobs:
         env:
           SAME_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
           DEPENDENCY_CHANGES: ${{ needs.dependency-changes.result }}
+          DEPENDENCY_SCAN: ${{ needs.dependency-scan.result }}
           BACKEND: ${{ needs.backend.result }}
           FRONTEND: ${{ needs.frontend.result }}
         run: |
           set -euo pipefail
           echo "Dependency changes: $DEPENDENCY_CHANGES"
+          echo "Dependency scan: $DEPENDENCY_SCAN"
           echo "Backend tests: $BACKEND"
           echo "Frontend tests: $FRONTEND"
           if [ "$SAME_REPOSITORY" != "true" ]; then
             echo "::error::Needs maintainer review. Tests do not run for pull requests from forks."
             exit 1
           fi
-          for outcome in "$DEPENDENCY_CHANGES" "$BACKEND" "$FRONTEND"; do
+          for outcome in "$DEPENDENCY_CHANGES" "$DEPENDENCY_SCAN" "$BACKEND" "$FRONTEND"; do
             if [ "$outcome" != "success" ]; then
               echo "::error::A required job failed, was cancelled, or was skipped."
               exit 1

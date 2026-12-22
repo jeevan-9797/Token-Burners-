@@ -79,11 +79,11 @@ Set `CHAINPROOF_CORS_ORIGINS` to a JSON array of exact frontend origins, such as
 
 ## Reviewer dashboard
 
-The dashboard needs Node 22.12 or newer. With the backend running, open a second terminal at the repository root.
+The dashboard uses Node 22.22.2 or later in the Node 22 release line. With the backend running, open a second terminal at the repository root.
 
 ```sh
 cd web
-npm ci
+npm ci --ignore-scripts --no-audit --no-fund
 npm run dev
 ```
 
@@ -128,6 +128,7 @@ Run the dashboard checks from `web/`.
 
 ```sh
 npm test
+npm run lint
 npm run build
 ```
 
@@ -135,11 +136,9 @@ Run `uv run --locked python scripts/benchmark_risk_model.py` to reproduce the la
 
 ## Release verification
 
-- **Automated tests**: The backend suite has 261 tests and the dashboard has 25. The dashboard tests use mocked API responses and do not start a real browser or backend.
-- **Scripted browser checks**: The four demo cases passed in one-off Playwright runs against the real dashboard and backend. The scripts are not in this repository, and the checks do not run in CI. [Backend final report](docs/BACKEND_FINAL_REPORT.md)
-- **Docker and live registry checks**: GitHub Actions verified Docker isolation and both live registry comparisons on backend commit `26f6ff7172cd62ae27044398ef3bed8188b0f8be`. [Docker CI run](https://github.com/jeevan-9797/Token-Burners-/actions/runs/51058813560)
-
-Still open: a repeatable browser test, showing artifact integrity in the dashboard, the dependency pull-request gate, and public deployment.
+- The browser suite runs the built dashboard against FastAPI. It verifies all four demo decisions, evidence, exports, and history after a backend restart. Run `npm exec -- playwright install chromium` and `npm run test:e2e` from `web/` after the build, with ports 3000 and 8000 free.
+- The release workflow runs the browser suite with Docker and live npm, PyPI, and OSV comparisons. On a host with the worker image built, set `CHAINPROOF_BROWSER_LIVE=true` before running the suite.
+- Same-repository pull requests run backend and frontend tests and scan modified existing npm v3 `package-lock.json` and PyPI `requirements.txt` pairs. All changed dependency files are listed for review. New, removed, and other manifest formats require manual review. The check requires a reviewer to address WARN and fails on BLOCK or technical errors. Configure the **Result** status as required to enforce the gate.
 
 ## Repository structure
 
@@ -166,7 +165,7 @@ web/              # React, TypeScript and Vite dashboard
 ## Security model and limitations
 
 - **No package execution**: Scanned packages are treated as read-only data. ChainProof does not install, import or execute their code.
-- **Pull-request gate is planned**: The repository does not yet have a workflow that scans dependency changes in pull requests. The existing **Verify registry isolation** workflow checks the Docker worker and two live comparisons.
+- **Pull-request trust boundary**: Fork pull requests have a read-only dependency file listing. Tests and scans run after a maintainer reviews the change and transfers it to a same-repository branch. CI never installs the candidate dependency as part of the scanner. Workflow test installation uses the repository's own locked dependencies.
 - **Local use only**: The API has no authentication. Keep it on a trusted or loopback network. [Release readiness](docs/RELEASE_READINESS.md)
 - **Honest scope**: Risk scores rank human review priority and do not estimate the probability of malware. Static reachability identifies a *possible* trigger path. The absence of a traced path does not prove safety, and the demo cases do not establish general detection accuracy.
 
@@ -180,3 +179,6 @@ web/              # React, TypeScript and Vite dashboard
 - [Backend final report](docs/BACKEND_FINAL_REPORT.md)
 - [Release readiness and security limits](docs/RELEASE_READINESS.md)
 - [Team handoff](docs/TEAM_HANDOFF.md)
+- [Risk model validation](docs/RISK_MODEL_VALIDATION.md)
+- [OWASP and NIST mappings](docs/SECURITY_STANDARDS_MAPPING.md)
+- [Known vulnerability and CVSS contract](docs/CVSS_INTEGRATION.md)
