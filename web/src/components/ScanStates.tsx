@@ -28,6 +28,7 @@ export function Loading({
         <div className="progress" aria-hidden="true" />
         {onCancel && (
           <div>
+            <p className="muted">Leaving this screen may still allow the scan to finish in History.</p>
             <button type="button" className="button" onClick={onCancel}>
               Cancel
             </button>

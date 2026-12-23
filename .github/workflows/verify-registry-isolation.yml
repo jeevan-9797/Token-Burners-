@@ -5,6 +5,7 @@ on:
     branches:
       - 'codex/registry-isolation-verify-*'
       - 'release/chainproof-final'
+      - 'release/e2e-final-audit'
 
 permissions:
   contents: read
@@ -79,6 +80,7 @@ jobs:
         working-directory: web
         env:
           CHAINPROOF_BROWSER_LIVE: "true"
+          CHAINPROOF_AUDIT_EVIDENCE: "true"
         run: |
           set -euo pipefail
           npm ci --ignore-scripts --no-audit --no-fund
