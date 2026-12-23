@@ -36,6 +36,36 @@ def npm_tar(files: dict[str, bytes], *, member: tuple[str, bytes] | None = None)
     return buffer.getvalue()
 
 
+def test_scoped_published_package_root_is_extracted(tmp_path):
+    archive = tmp_path / "package.tar.gz"
+    archive.write_bytes(
+        npm_tar(
+            {"is-number/package.json": b'{"name":"@types/is-number"}'},
+            member=("is-number", tarfile.DIRTYPE),
+        )
+    )
+    root = tmp_path / "snapshot"
+    extract_artifact(archive, root, Ecosystem.NPM, ArchiveLimits(), package="@types/is-number")
+    assert (root / "package.json").read_bytes() == b'{"name":"@types/is-number"}'
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"unrelated/package.json": b"{}"},
+        {"is-number/index.d.ts": b"sample", "package/package.json": b"{}"},
+        {"is-number/../outside": b"sample"},
+    ],
+)
+def test_named_npm_root_cannot_accept_other_roots_or_unsafe_paths(tmp_path, files):
+    archive = tmp_path / "package.tar.gz"
+    archive.write_bytes(npm_tar(files))
+    root = tmp_path / "snapshot"
+    with pytest.raises(ScanError, match="unsafe or conflicting"):
+        extract_artifact(archive, root, Ecosystem.NPM, ArchiveLimits(), package="@types/is-number")
+    assert not root.exists()
+
+
 def wheel_zip(files: dict[str, bytes], *, link: bool = False) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:

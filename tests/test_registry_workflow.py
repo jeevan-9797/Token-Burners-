@@ -1,7 +1,9 @@
 import argparse
 import json
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,8 +18,81 @@ from chainproof.registry.http import RegistryHTTP
 from chainproof.registry.worker import analyze_inputs
 from chainproof.registry.workflow import _copy_consumer
 from chainproof.schemas.models import ErrorResponse
+from chainproof.services.scan import ScanError
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_registry_saturation_rejects_second_request_without_a_report(
+    registry_settings, inert_registry, emulated_worker, monkeypatch
+):
+    settings = registry_settings.model_copy(update={"registry_concurrency": 1})
+    entered, resume = Event(), Event()
+    original = isolation.DockerAnalyzer.check_ready
+
+    def hold_worker(self):
+        entered.set()
+        assert resume.wait(10)
+        original(self)
+
+    monkeypatch.setattr(isolation.DockerAnalyzer, "check_ready", hold_worker)
+    payload = {"ecosystem": "npm", "package": "other", "new": "1.0.1"}
+    with TestClient(create_app(settings)) as client, ThreadPoolExecutor(1) as pool:
+        scan = pool.submit(client.post, "/v1/registry-scans", json=payload)
+        try:
+            assert entered.wait(10)
+            rejected = client.post("/v1/registry-scans", json=payload)
+            assert rejected.status_code == 429
+            assert rejected.json()["code"] == "REGISTRY_BUSY"
+            assert client.get("/v1/scans").json() == []
+        finally:
+            resume.set()
+        completed = scan.result()
+        assert completed.status_code == 201
+        assert client.get("/v1/scans").json() == [completed.json()]
+
+
+def test_upstream_registry_failure_is_never_a_completed_scan(
+    registry_settings, emulated_worker, monkeypatch
+):
+    def unavailable(*args, **kwargs):
+        raise ScanError("REGISTRY_UNAVAILABLE", "The registry connection could not be completed.")
+
+    monkeypatch.setattr(RegistryHTTP, "get", unavailable)
+    with TestClient(create_app(registry_settings)) as client:
+        response = client.post(
+            "/v1/registry-scans", json={"ecosystem": "npm", "package": "demo", "new": "1.0.1"}
+        )
+        assert response.status_code == 502
+        assert response.json()["code"] == "REGISTRY_UNAVAILABLE"
+        assert "decision" not in response.json()
+        assert client.get("/v1/scans").json() == []
+
+
+def test_advisory_outage_preserves_real_policy_and_discloses_unavailable(
+    registry_settings, inert_registry, emulated_worker, monkeypatch
+):
+    def unavailable(*args, **kwargs):
+        raise ScanError("REGISTRY_UNAVAILABLE", "The advisory connection could not be completed.")
+
+    monkeypatch.setattr(RegistryHTTP, "post_json", unavailable)
+    settings = registry_settings.model_copy(update={"advisory_lookup_enabled": True})
+    with TestClient(create_app(settings)) as client:
+        response = client.post(
+            "/v1/registry-scans",
+            json={"ecosystem": "npm", "package": "demo", "old": "1.0.0", "new": "1.0.1"},
+        )
+        assert response.status_code == 201
+        report = response.json()
+        assert report["decision"] == "BLOCK"
+        (dependency,) = report["dependencies"]
+        assert dependency["score"] == 70
+        assert dependency["advisory_lookup"] == {
+            "source": "OSV",
+            "status": "unavailable",
+            "advisories": [],
+        }
+        assert client.get("/v1/scans").json() == [report]
 
 
 def test_exact_advisories_are_additive_and_survive_restart(
@@ -93,8 +168,6 @@ def test_exact_advisories_are_additive_and_survive_restart(
 def test_integrity_error_has_a08_mapping_and_no_report(
     registry_settings, inert_registry, emulated_worker, monkeypatch
 ):
-    from chainproof.services.scan import ScanError
-
     def mismatch(*args, **kwargs):
         raise ScanError("INTEGRITY_MISMATCH", "The artifact digest did not match metadata.")
 

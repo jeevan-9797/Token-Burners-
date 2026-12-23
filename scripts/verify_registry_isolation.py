@@ -108,6 +108,18 @@ def verify_worker(root: Path, image: str) -> dict:
     original_command = isolation._command
     launched = []
 
+    def record_worker(command, payload, timeout, limit=isolation.OUTPUT_LIMIT):
+        if "run" in command:
+            launched.append(command[command.index("--name") + 1])
+        return original_command(command, payload, timeout, limit)
+
+    with patch.object(isolation, "_command", record_worker):
+        worker.analyze(pair, app, metadata)
+    (successful,) = launched
+    status, _ = original_command([*docker, "container", "inspect", successful], b"", 5)
+    assert status != 0, "Successful Docker container is still present"
+    launched.clear()
+
     def sleep_in_worker(command, payload, timeout, limit=isolation.OUTPUT_LIMIT):
         if "run" in command:
             launched.append(command[command.index("--name") + 1])
@@ -129,6 +141,7 @@ def verify_worker(root: Path, image: str) -> dict:
     return {
         "sandbox": output.decode().strip(),
         "analysis": result.model_dump(mode="json"),
+        "success_cleanup": "passed",
         "timeout_cleanup": "passed",
     }
 
