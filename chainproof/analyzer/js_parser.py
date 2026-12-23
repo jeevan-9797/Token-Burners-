@@ -675,9 +675,11 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
                     )
                 elif target_unwrapped.type == "member_expression":
                     obj = _unwrap_parens(target_unwrapped.child_by_field_name("object"))
-                    prop = _node_text(target_unwrapped.child_by_field_name("property"), source_bytes)
+                    prop_node = target_unwrapped.child_by_field_name("property")
+                    prop = _node_text(prop_node, source_bytes)
                     if obj is not None and obj.type == "new_expression" and prop:
-                        ctor_chain = _member_chain(obj.child_by_field_name("constructor"), source_bytes)
+                        ctor_node = obj.child_by_field_name("constructor")
+                        ctor_chain = _member_chain(ctor_node, source_bytes)
                         if ctor_chain:
                             expanded = expand_chain([*ctor_chain, prop])
                             module.calls.append(
@@ -907,6 +909,8 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
             "method_definition",
         }:
             sym = _named_function_symbol(node, source_bytes, scope_stack)
+            if len(scope_stack) == 1 and sym != "<module>":
+                module.top_level_symbols.add(sym)
             scope_stack.append(sym)
             pushed_scope = True
         elif node.type == "class_declaration":
@@ -1069,11 +1073,13 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
                                     k_name = _extract_string_literal(
                                         k_node, source_bytes
                                     ) or _node_text(k_node, source_bytes)
-                                    if k_name and v_node is not None and v_node.type == "identifier":
-                                        var_chains[_node_text(v_node, source_bytes)] = (
-                                            *base_chain,
-                                            k_name,
-                                        )
+                                    if (
+                                        k_name
+                                        and v_node is not None
+                                        and v_node.type == "identifier"
+                                    ):
+                                        v_ident = _node_text(v_node, source_bytes)
+                                        var_chains[v_ident] = (*base_chain, k_name)
             elif node.type in {"call_expression", "new_expression"}:
                 inspect_call_or_new(node)
             elif node.type in {"member_expression", "subscript_expression"}:

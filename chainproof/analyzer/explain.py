@@ -409,9 +409,15 @@ def build_template_explanation(
     app_reach = result.application_reachability
     if app_reach is not None:
         if app_reach.status == "confirmed_static":
-            summary = f"{summary} Static call path confirmed from application code ({len(app_reach.paths)} path(s))."
+            n_paths = len(app_reach.paths)
+            summary = (
+                f"{summary} Static call path confirmed from application code ({n_paths} path(s))."
+            )
         elif app_reach.status == "install":
-            summary = f"{summary} Install-time hooks execute during installation even if the application does not import the package."
+            summary = (
+                f"{summary} Install-time hooks execute during installation even if the "
+                "application does not import the package."
+            )
         elif app_reach.status == "no_detected_path":
             summary = (
                 f"{summary} No static path was detected from analyzed application entry points "
@@ -419,9 +425,12 @@ def build_template_explanation(
             )
         elif app_reach.status == "unknown":
             summary = (
-                f"{summary} Application reachability is unknown due to unresolved or unparsed source."
+                f"{summary} Application reachability is unknown due to unresolved "
+                "or unparsed source."
             )
-            action = "Inspect unresolved imports or unparsed application files manually before merging."
+            action = (
+                "Inspect unresolved imports or unparsed application files manually before merging."
+            )
 
     return ExplanationResult(
         summary=summary,

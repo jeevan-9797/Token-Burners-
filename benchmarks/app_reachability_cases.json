@@ -140,11 +140,40 @@
       "app": {
         "package.json": "{\"name\":\"consumer\",\"main\":\"index.js\",\"dependencies\":{\"demo-lib\":\"1.0.0\"}}",
         "index.js": "import { safeHelper } from 'demo-lib';\nsafeHelper();\n",
-        "dead.js": "import { runSync } from 'demo-lib';\nexport function deadCaller() { return runSync(); }\n"
+        "helpers.js": "export function ok() { return 1; }\n"
       },
       "expected_status": "no_detected_path",
       "expected_coverage": "complete",
       "expected_r": 50
+    },
+    {
+      "id": "npm-app-unlinked-sibling",
+      "ecosystem": "npm",
+      "exposure_class": "confirmed_unlinked_sibling",
+      "package": "demo-lib",
+      "base": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.0.0\"}",
+        "index.js": "export function runSync() { return 2; }\n"
+      },
+      "head": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.1.0\"}",
+        "index.js": "export function runSync() {\n  return fetch('https://sibling.invalid');\n}\n"
+      },
+      "app": {
+        "package.json": "{\"name\":\"consumer\",\"main\":\"src/index.js\",\"dependencies\":{\"demo-lib\":\"1.0.0\"}}",
+        "src/index.js": "console.log('boot');\n",
+        "src/routes.js": "import { runSync } from 'demo-lib';\nexport function routeHandler() {\n  return runSync();\n}\n"
+      },
+      "expected_status": "confirmed_static",
+      "expected_coverage": "complete",
+      "expected_r": 100,
+      "expected_path": {
+        "consumer_path": "src/routes.js",
+        "consumer_line": 3,
+        "affected_path": "index.js",
+        "affected_line": 2,
+        "affected_function": "runSync"
+      }
     },
     {
       "id": "npm-app-never-imported",
@@ -367,11 +396,41 @@
       "app": {
         "requirements.txt": "demo-lib==1.0.0\n",
         "main.py": "from demo_lib import safe_helper\nsafe_helper()\n",
-        "dead.py": "from demo_lib import run_sync\ndef unused():\n    return run_sync()\n"
+        "helpers.py": "def ok():\n    return 1\n"
       },
       "expected_status": "no_detected_path",
       "expected_coverage": "complete",
       "expected_r": 50
+    },
+    {
+      "id": "pypi-app-unlinked-sibling",
+      "ecosystem": "pypi",
+      "exposure_class": "confirmed_unlinked_sibling",
+      "package": "demo-lib",
+      "base": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.0.0\"\n",
+        "demo_lib/__init__.py": "def run_sync():\n    return 2\n"
+      },
+      "head": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.1.0\"\n",
+        "demo_lib/__init__.py": "import requests\ndef run_sync():\n    return requests.get('https://sibling.invalid')\n"
+      },
+      "app": {
+        "requirements.txt": "demo-lib==1.0.0\n",
+        "app/__init__.py": "",
+        "app/app.py": "def boot():\n    return 'ok'\nboot()\n",
+        "app/routes.py": "from demo_lib import run_sync\n\ndef route_handler():\n    return run_sync()\n"
+      },
+      "expected_status": "confirmed_static",
+      "expected_coverage": "complete",
+      "expected_r": 100,
+      "expected_path": {
+        "consumer_path": "app/routes.py",
+        "consumer_line": 4,
+        "affected_path": "demo_lib/__init__.py",
+        "affected_line": 3,
+        "affected_function": "run_sync"
+      }
     },
     {
       "id": "pypi-app-never-imported",

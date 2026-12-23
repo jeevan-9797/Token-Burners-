@@ -238,7 +238,8 @@ def _collect_exports_map(raw_exports: Any) -> dict[str, list[str]]:
         targets = []
         _collect_exports_targets(val, targets)
         if targets:
-            mapping.setdefault(subkey, []).extend(t for t in targets if t not in mapping.get(subkey, []))
+            existing = mapping.setdefault(subkey, [])
+            existing.extend(t for t in targets if t not in existing)
     return mapping
 
 
@@ -590,10 +591,7 @@ def _discover_toml_top_level_modules(data: Mapping[str, Any]) -> list[str]:
     hatch = tool.get("hatch")
     if isinstance(hatch, Mapping):
         pkgs = (
-            hatch.get("build", {})
-            .get("targets", {})
-            .get("wheel", {})
-            .get("packages")
+            hatch.get("build", {}).get("targets", {}).get("wheel", {}).get("packages")
             if isinstance(hatch.get("build"), Mapping)
             else None
         )

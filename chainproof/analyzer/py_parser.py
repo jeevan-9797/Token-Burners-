@@ -328,7 +328,7 @@ class _PyModuleVisitor(ast.NodeVisitor):
             local = alias.asname or orig
             if orig == "*":
                 self.module.imports.append(ImportBinding(spec, "*", None, node.lineno))
-                self._add_diagnostic(node, "wildcard_import", f"wildcard import from {spec}")
+                self._add_diagnostic(node, "wildcard_import", "unresolved wildcard import")
                 if at_top and spec:
                     self.module.reexports.append((None, spec, "*"))
                 continue
@@ -357,6 +357,7 @@ class _PyModuleVisitor(ast.NodeVisitor):
         if is_top_level:
             self.top_defs[node.name] = node
             self.module.exports[node.name] = node.name
+            self.module.top_level_symbols.add(node.name)
             if node.decorator_list or node.name in {
                 "main",
                 "handler",
@@ -372,6 +373,7 @@ class _PyModuleVisitor(ast.NodeVisitor):
         elif self.class_stack and not self.in_function:
             cls_method = f"{self.class_stack[-1]}.{node.name}"
             self.module.exports[cls_method] = cls_method
+            self.module.top_level_symbols.add(cls_method)
 
         # Keep outer enclosing function name for nested closures so export attribution stays intact.
         pushed = False
@@ -492,7 +494,8 @@ class _PyModuleVisitor(ast.NodeVisitor):
                     inst_base, inst_prefix = self.instance_types[chain[0]]
                     exp_inst = self._expand_chain((inst_base,))
                     member_tail = ".".join(chain[1:])
-                    parts = [*exp_inst[1:], *(inst_prefix.split(".") if inst_prefix else []), member_tail]
+                    inst_parts = inst_prefix.split(".") if inst_prefix else []
+                    parts = [*exp_inst[1:], *inst_parts, member_tail]
                     self.module.calls.append(
                         SymbolCall(
                             self._current_symbol(), exp_inst[0], ".".join(parts), node.lineno

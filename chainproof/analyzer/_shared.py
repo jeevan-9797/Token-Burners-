@@ -101,6 +101,7 @@ class ParsedModule:
     calls: list[SymbolCall] = field(default_factory=list)
     direct_package_calls: list[DirectPackageCall] = field(default_factory=list)
     entry_symbols: set[str] = field(default_factory=set)
+    top_level_symbols: set[str] = field(default_factory=set)
     diagnostics: list[CoverageDiagnostic] = field(default_factory=list)
     has_syntax_error: bool = False
     has_dynamic_import: bool = False

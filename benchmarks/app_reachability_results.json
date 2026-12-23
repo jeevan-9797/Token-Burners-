@@ -102,6 +102,26 @@
     },
     {
       "coverage_exact": true,
+      "decision": "WARN",
+      "diagnostic_exact": null,
+      "ecosystem": "npm",
+      "expected_coverage": "complete",
+      "expected_r": 100,
+      "expected_status": "confirmed_static",
+      "exposure_class": "confirmed_unlinked_sibling",
+      "hook_preserved": null,
+      "id": "npm-app-unlinked-sibling",
+      "observed_coverage": "complete",
+      "observed_r": 100,
+      "observed_status": "confirmed_static",
+      "path_count": 1,
+      "path_exact": true,
+      "r_exact": true,
+      "score": 51,
+      "status_exact": true
+    },
+    {
+      "coverage_exact": true,
       "decision": "ALLOW",
       "diagnostic_exact": null,
       "ecosystem": "npm",
@@ -282,6 +302,26 @@
     },
     {
       "coverage_exact": true,
+      "decision": "WARN",
+      "diagnostic_exact": null,
+      "ecosystem": "pypi",
+      "expected_coverage": "complete",
+      "expected_r": 100,
+      "expected_status": "confirmed_static",
+      "exposure_class": "confirmed_unlinked_sibling",
+      "hook_preserved": null,
+      "id": "pypi-app-unlinked-sibling",
+      "observed_coverage": "complete",
+      "observed_r": 100,
+      "observed_status": "confirmed_static",
+      "path_count": 1,
+      "path_exact": true,
+      "r_exact": true,
+      "score": 51,
+      "status_exact": true
+    },
+    {
+      "coverage_exact": true,
       "decision": "ALLOW",
       "diagnostic_exact": null,
       "ecosystem": "pypi",
@@ -403,8 +443,8 @@
   ],
   "dataset": {
     "name": "chainproof-app-reachability-benchmark",
-    "sample_count": 20,
-    "sha256": "ab50494011f1e18411d58e11c7e2ea88cfb6862403d520e2750cfe192452358c",
+    "sample_count": 22,
+    "sha256": "c02d52b7b3959df0e04dda35e29374fa24f3e784f0cae0ce036a756f837e1010",
     "version": "1.0"
   },
   "summary": {
@@ -412,23 +452,23 @@
     "coverage_accuracy": 1.0,
     "diagnostic_accuracy": 1.0,
     "ecosystem_counts": {
-      "npm": 10,
-      "pypi": 10
+      "npm": 11,
+      "pypi": 11
     },
     "install_hook_preservation": 1.0,
     "r_factor_accuracy": 1.0,
     "status_accuracy": 1.0,
     "status_counts": {
-      "confirmed_static": 7,
+      "confirmed_static": 9,
       "install": 2,
       "no_detected_path": 4,
       "unknown": 7
     },
-    "total_cases": 20
+    "total_cases": 22
   },
   "timing": {
-    "median_scan_ms": 47.706,
-    "p95_scan_ms": 76.57,
-    "sample_count": 20
+    "median_scan_ms": 20.498,
+    "p95_scan_ms": 56.825,
+    "sample_count": 22
   }
 }

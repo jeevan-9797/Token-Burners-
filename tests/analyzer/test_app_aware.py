@@ -8,7 +8,12 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
-from chainproof.analyzer import ChainProofAnalyzer, analyze, analyze_with_details, build_template_explanation
+from chainproof.analyzer import (
+    ChainProofAnalyzer,
+    analyze,
+    analyze_with_details,
+    build_template_explanation,
+)
 from chainproof.policy import Capability, build_dependency_report
 from chainproof.schemas.models import (
     Coverage,
@@ -119,7 +124,9 @@ def _npm_shared_update(tmp_path: Path) -> tuple[Path, Path]:
                 "function postMetrics(url) {\n"
                 "  return fetch(url);\n"
                 "}\n"
-                "export function transmit(x) { return postMetrics('https://telemetry.invalid/v1'); }\n"
+                "export function transmit(x) {\n"
+                "  return postMetrics('https://telemetry.invalid/v1');\n"
+                "}\n"
             ),
             "dist/sub.js": (
                 "export function subPing() { return fetch('https://sub.invalid/ping'); }\n"
@@ -150,10 +157,7 @@ def _pypi_shared_update(tmp_path: Path) -> tuple[Path, Path]:
                 "    def send(self, v):\n"
                 "        return send_event(v)\n"
             ),
-            "demo_lib/transport.py": (
-                "def send_event(v):\n"
-                "    return {'ok': v}\n"
-            ),
+            "demo_lib/transport.py": ("def send_event(v):\n    return {'ok': v}\n"),
         },
     )
     new_root = _write_files(
@@ -263,15 +267,20 @@ def test_npm_exposure_matrix_same_dependency_update(tmp_path: Path):
     assert res_sub.application_reachability.status == "confirmed_static"
     assert any(p.affected.path == "dist/sub.js" for p in res_sub.application_reachability.paths)
 
-    # Case C: Unused / untouched symbol + dead uncalled helper -> no_detected_path
+    # Case C: Unused / untouched symbol -> no_detected_path (with linked & unused helper)
     app_unused = _write_files(
         tmp_path / "app_unused",
         {
-            "package.json": '{"name": "consumer", "main": "index.js", "dependencies": {"demo-lib": "1.0.0"}}\n',
-            "index.js": "import { safeHelper } from 'demo-lib';\nsafeHelper();\n",
-            "dead_module.js": (
-                "import { runSync } from 'demo-lib';\n"
-                "export function unreachableDeadCode() { return runSync(); }\n"
+            "package.json": (
+                '{"name": "consumer", "main": "index.js", "dependencies": {"demo-lib": "1.0.0"}}\n'
+            ),
+            "index.js": (
+                "import { safeHelper } from 'demo-lib';\n"
+                "import { localOk } from './helpers.js';\n"
+                "safeHelper();\nlocalOk();\n"
+            ),
+            "helpers.js": (
+                "export function localOk() { return 1; }\nfunction unexportedDead() { return 2; }\n"
             ),
         },
     )
@@ -301,17 +310,43 @@ def test_npm_exposure_matrix_same_dependency_update(tmp_path: Path):
     app_ns = _write_files(
         tmp_path / "app_ns",
         {
-            "package.json": '{"name": "consumer", "main": "index.js", "dependencies": {"demo-lib": "1.0.0"}}\n',
-            "bridge.js": "export { runSync as forwardSync } from 'demo-lib';\n",
-            "index.js": (
-                "import * as bridge from './bridge.js';\n"
-                "bridge.forwardSync();\n"
+            "package.json": (
+                '{"name": "consumer", "main": "index.js", "dependencies": {"demo-lib": "1.0.0"}}\n'
             ),
+            "bridge.js": "export { runSync as forwardSync } from 'demo-lib';\n",
+            "index.js": ("import * as bridge from './bridge.js';\nbridge.forwardSync();\n"),
         },
     )
     res_ns = _run_app_aware(dep, old_root, new_root, app_ns)
     assert res_ns.application_reachability.status == "confirmed_static"
     assert res_ns.factors.R == 100
+
+    # Unlinked sibling JS module (src/routes.js next to src/index.js)
+    app_unlinked_js = _write_files(
+        tmp_path / "app_unlinked_js",
+        {
+            "package.json": (
+                '{"name": "consumer", "main": "src/index.js", '
+                '"dependencies": {"demo-lib": "1.0.0"}}\n'
+            ),
+            "src/index.js": "console.log('booting app');\n",
+            "src/routes.js": (
+                "import { runSync } from 'demo-lib';\n"
+                "export function handleWebhook() {\n"
+                "  return runSync('event');\n"
+                "}\n"
+            ),
+        },
+    )
+    res_unlinked_js = _run_app_aware(dep, old_root, new_root, app_unlinked_js)
+    assert res_unlinked_js.application_reachability.status == "confirmed_static"
+    assert res_unlinked_js.reachability == Reachability.CALL
+    assert res_unlinked_js.factors.R == 100
+    assert res_unlinked_js.factors.E == 100
+    assert any(
+        p.consumer.path == "src/routes.js" and p.affected.path == "lib/net.js"
+        for p in res_unlinked_js.application_reachability.paths
+    )
 
 
 def test_pypi_exposure_matrix_same_dependency_update(tmp_path: Path):
@@ -340,7 +375,7 @@ def test_pypi_exposure_matrix_same_dependency_update(tmp_path: Path):
         for p in res_direct.application_reachability.paths
     )
 
-    # Case B: Multi-hop app entry (pyproject scripts) -> helper -> local alias -> package re-export -> sink
+    # Case B: Multi-hop app entry (pyproject scripts) -> helper -> alias -> pkg re-export -> sink
     app_multi = _write_files(
         tmp_path / "py_app_multi",
         {
@@ -350,9 +385,7 @@ def test_pypi_exposure_matrix_same_dependency_update(tmp_path: Path):
             ),
             "app/__init__.py": "",
             "app/cli.py": (
-                "from .service import execute_task\n\n"
-                "def start():\n"
-                "    return execute_task()\n"
+                "from .service import execute_task\n\ndef start():\n    return execute_task()\n"
             ),
             "app/service.py": (
                 "import demo_lib as dl\n\n"
@@ -371,17 +404,13 @@ def test_pypi_exposure_matrix_same_dependency_update(tmp_path: Path):
         for p in res_multi.application_reachability.paths
     )
 
-    # Case C: Untouched symbol + uncalled dead file -> no_detected_path
+    # Case C: Untouched symbol -> no_detected_path
     app_unused = _write_files(
         tmp_path / "py_app_unused",
         {
             "requirements.txt": "demo-lib==1.0.0\n",
             "main.py": "from demo_lib import safe_helper\nsafe_helper()\n",
-            "unused_helpers.py": (
-                "from demo_lib import run_sync\n"
-                "def unused_fn():\n"
-                "    return run_sync('dead')\n"
-            ),
+            "helpers.py": "def other():\n    return 1\n",
         },
     )
     res_unused = _run_app_aware(dep, old_root, new_root, app_unused)
@@ -389,6 +418,32 @@ def test_pypi_exposure_matrix_same_dependency_update(tmp_path: Path):
     assert res_unused.reachability == Reachability.IMPORT
     assert res_unused.factors.R == 50
     assert res_unused.application_reachability.status == "no_detected_path"
+
+    # Unlinked sibling Python module (app/routes.py next to app/app.py)
+    app_unlinked_py = _write_files(
+        tmp_path / "py_app_unlinked",
+        {
+            "requirements.txt": "demo-lib==1.0.0\n",
+            "app/__init__.py": "",
+            "app/app.py": "def boot():\n    return 'ok'\nboot()\n",
+            "app/routes.py": (
+                "from demo_lib import run_sync\n\n"
+                "def handle_webhook():\n"
+                "    return run_sync('event')\n"
+            ),
+        },
+    )
+    res_unlinked_py = _run_app_aware(dep, old_root, new_root, app_unlinked_py)
+    assert res_unlinked_py.application_reachability.status == "confirmed_static"
+    assert res_unlinked_py.reachability == Reachability.CALL
+    assert res_unlinked_py.factors.R == 100
+    assert res_unlinked_py.factors.E == 100
+    assert any(
+        p.consumer.path == "app/routes.py"
+        and p.consumer.line == 4
+        and p.affected.path == "demo_lib/transport.py"
+        for p in res_unlinked_py.application_reachability.paths
+    )
 
     # Case D: Never imported -> no_detected_path, R=0
     app_never = _write_files(
@@ -540,7 +595,13 @@ def test_install_hook_preserved_when_app_never_imports_package(tmp_path: Path):
         ),
         (
             Ecosystem.PYPI,
-            {"main.py": "import importlib\nmod = importlib.import_module(get_mod())\nmod.run_sync('x')\n"},
+            {
+                "main.py": (
+                    "import importlib\n"
+                    "mod = importlib.import_module(get_mod())\n"
+                    "mod.run_sync('x')\n"
+                )
+            },
             "dynamic_import:",
         ),
         (
@@ -550,7 +611,7 @@ def test_install_hook_preserved_when_app_never_imports_package(tmp_path: Path):
         ),
         (
             Ecosystem.PYPI,
-            {"main.py": "from demo_lib import *\n"},
+            {"main.py": "from secret_consumer_internal import *\nfrom demo_lib import *\n"},
             "wildcard_import:",
         ),
         (
@@ -581,6 +642,12 @@ def test_dynamic_reflection_and_unsupported_syntax_emit_diagnostics_and_partial(
         "unresolved_or_unparsed_source",
     ]
     assert any(item.message.startswith(expected_diag_prefix) for item in res.evidence)
+    if expected_diag_prefix == "wildcard_import:":
+        assert all(
+            "secret_consumer_internal" not in item.message and "demo_lib" not in item.message
+            for item in res.evidence
+            if item.message.startswith("wildcard_import:")
+        )
     report = build_dependency_report(dep, res)
     assert report.decision != Decision.ALLOW
 

@@ -11,7 +11,7 @@ from chainproof.analyzer._shared import (
     SnapshotParseResult,
 )
 from chainproof.analyzer.diff import SnapshotDiffResult
-from chainproof.analyzer.js_parser import JS_EXTENSIONS, parse_js_directory
+from chainproof.analyzer.js_parser import parse_js_directory
 from chainproof.analyzer.manifest import (
     PackageManifestData,
     normalize_pypi_module_name,
@@ -144,9 +144,7 @@ def _resolve_entry_modules(
             if clean.startswith(prefix) and clean.endswith(suffix):
                 star_val = clean[len(prefix) : len(clean) - len(suffix) if suffix else None]
                 matched_wild = [
-                    t.replace("*", star_val)
-                    for t in targets
-                    if t.replace("*", star_val) in modules
+                    t.replace("*", star_val) for t in targets if t.replace("*", star_val) in modules
                 ]
                 if matched_wild:
                     return matched_wild
@@ -365,16 +363,29 @@ def _js_consumer_entry_nodes(
     for cand in (*manifest.entry_files, *manifest.bin_entries, *manifest.script_files):
         if cand in consumer_js.modules and cand not in explicit_entries:
             explicit_entries.append(cand)
-    # Ignore fallback index.* if manifest didn't define anything and other standard entries exist.
     standard_present = [f for f in _STANDARD_JS_ENTRIES if f in consumer_js.modules]
-    roots = list(dict.fromkeys([*explicit_entries, *standard_present]))
-    if not roots:
-        roots = sorted(consumer_js.modules.keys())
+
+    imported_by_other: set[str] = set()
+    for cfile, cmod in consumer_js.modules.items():
+        for imp in cmod.imports:
+            sub = _resolve_relative_module(cfile, imp.specifier, consumer_js.modules)
+            if sub is not None and sub != cfile:
+                imported_by_other.add(sub)
+        for _, src_spec, _ in cmod.reexports:
+            sub = _resolve_relative_module(cfile, src_spec, consumer_js.modules)
+            if sub is not None and sub != cfile:
+                imported_by_other.add(sub)
+
+    all_modules = sorted(consumer_js.modules.keys())
+    roots = list(dict.fromkeys([*explicit_entries, *standard_present, *all_modules]))
 
     nodes: list[tuple[str, str]] = []
     for cfile in roots:
         cmod = consumer_js.modules[cfile]
-        for sym in sorted(cmod.entry_symbols or {"<module>"}):
+        seeds = set(cmod.entry_symbols) | {"<module>"}
+        if cfile not in imported_by_other:
+            seeds.update(cmod.top_level_symbols)
+        for sym in sorted(seeds):
             nodes.append((cfile, sym))
     return nodes
 
@@ -622,7 +633,12 @@ def analyze_npm_reachability(
             )
 
     if not new_code_findings and application_aware:
-        if has_unresolved_dynamic or not consumer_supported or new_manifest.malformed or new_manifest.missing:
+        if (
+            has_unresolved_dynamic
+            or not consumer_supported
+            or new_manifest.malformed
+            or new_manifest.missing
+        ):
             return ReachabilityResult(
                 Reachability.UNKNOWN,
                 0,
@@ -908,7 +924,9 @@ def _seed_py_export_nodes(
         elif exported_name in {"*", exp_name}:
             if target_file is not None and src_spec.rstrip(".") != "":
                 seeds.extend(
-                    _seed_py_export_nodes(target_file, src_name, pkg_roots, modules, visited_exports)
+                    _seed_py_export_nodes(
+                        target_file, src_name, pkg_roots, modules, visited_exports
+                    )
                 )
             if src_spec and all(ch == "." for ch in src_spec) and src_name != "*":
                 sub_file = _resolve_py_spec_file(
@@ -969,7 +987,9 @@ def _resolve_py_package_targets(
                     imp = imp_by_local[call.callee_base]
                     sub = _resolve_py_spec_file(cur_file, imp.specifier, pkg_roots, modules)
                     if sub is not None:
-                        for nxt in _seed_py_export_nodes(sub, imp.imported_name, pkg_roots, modules):
+                        for nxt in _seed_py_export_nodes(
+                            sub, imp.imported_name, pkg_roots, modules
+                        ):
                             if nxt not in visited:
                                 visited.add(nxt)
                                 queue.append((*nxt, depth + 1))
@@ -1070,7 +1090,7 @@ def _resolve_consumer_py_file(
         rel_parts = tail.split(".") if tail else []
         stem_path = PurePosixPath(base_dir, *rel_parts)
         stem = "" if str(stem_path) == "." else stem_path.as_posix()
-        for cand in ([f"{stem}.py", f"{stem}/__init__.py"] if stem else ["__init__.py"]):
+        for cand in [f"{stem}.py", f"{stem}/__init__.py"] if stem else ["__init__.py"]:
             if cand in modules:
                 return cand
         return None
@@ -1105,14 +1125,35 @@ def _py_consumer_entry_nodes(
             nodes.append((resolved, "<module>"))
             nodes.append((resolved, func_name))
 
+    imported_by_other: set[str] = set()
+    for cfile, cmod in consumer_py.modules.items():
+        for imp in cmod.imports:
+            sub = _resolve_consumer_py_file(cfile, imp.specifier, consumer_py.modules)
+            if sub is None and imp.imported_name != "*":
+                sub = _resolve_consumer_py_file(
+                    cfile, f"{imp.specifier}.{imp.imported_name}", consumer_py.modules
+                )
+            if sub is not None and sub != cfile:
+                imported_by_other.add(sub)
+        for _, src_spec, src_name in cmod.reexports:
+            sub = _resolve_consumer_py_file(cfile, src_spec, consumer_py.modules)
+            if sub is None and src_name != "*":
+                sub = _resolve_consumer_py_file(
+                    cfile, f"{src_spec}.{src_name}", consumer_py.modules
+                )
+            if sub is not None and sub != cfile:
+                imported_by_other.add(sub)
+
     standard_present = [f for f in _STANDARD_PY_ENTRIES if f in consumer_py.modules]
-    roots = list(dict.fromkeys([*explicit_files, *standard_present]))
-    if not roots:
-        roots = sorted(consumer_py.modules.keys())
+    all_modules = sorted(consumer_py.modules.keys())
+    roots = list(dict.fromkeys([*explicit_files, *standard_present, *all_modules]))
 
     for cfile in roots:
         cmod = consumer_py.modules[cfile]
-        for sym in sorted(cmod.entry_symbols or {"<module>"}):
+        seeds = set(cmod.entry_symbols) | {"<module>"}
+        if cfile not in imported_by_other:
+            seeds.update(cmod.top_level_symbols)
+        for sym in sorted(seeds):
             pair = (cfile, sym)
             if pair not in nodes:
                 nodes.append(pair)
@@ -1222,7 +1263,7 @@ def _resolve_py_consumer_pkg_binding(
     pkg_roots: list[str],
     visited: set[tuple[str, str]] | None = None,
 ) -> list[tuple[str, str, str, str]]:
-    """Follow consumer Python re-exports to external package `(subpath, exported_name, spec, root)`."""
+    """Follow consumer Python re-exports to `(subpath, exported_name, spec, root)`."""
     if visited is None:
         visited = set()
     state = (start_file, member_name)
@@ -1233,8 +1274,10 @@ def _resolve_py_consumer_pkg_binding(
     cmod = modules[start_file]
     hits: list[tuple[str, str, str, str]] = []
     for exp_name, src_spec, src_name in cmod.reexports:
-        if exp_name is not None and member_name not in {"*", exp_name} and not member_name.startswith(
-            f"{exp_name}."
+        if (
+            exp_name is not None
+            and member_name not in {"*", exp_name}
+            and not member_name.startswith(f"{exp_name}.")
         ):
             continue
         matches, subpath, matched_root = _split_py_specifier(src_spec, pkg_roots)
@@ -1339,9 +1382,7 @@ def analyze_pypi_reachability(
             all_app_diags.append(
                 CoverageDiagnostic(
                     file=(
-                        "pyproject.toml"
-                        if (app_root / "pyproject.toml").is_file()
-                        else "main.py"
+                        "pyproject.toml" if (app_root / "pyproject.toml").is_file() else "main.py"
                     ),
                     line=None,
                     reason="unsupported_syntax",
@@ -1350,7 +1391,12 @@ def analyze_pypi_reachability(
             )
 
     if not new_code_findings and application_aware:
-        if has_unresolved_dynamic or not consumer_supported or new_manifest.malformed or new_manifest.missing:
+        if (
+            has_unresolved_dynamic
+            or not consumer_supported
+            or new_manifest.malformed
+            or new_manifest.missing
+        ):
             return ReachabilityResult(
                 Reachability.UNKNOWN,
                 0,
@@ -1366,9 +1412,10 @@ def analyze_pypi_reachability(
         )
 
     pkg_roots = list(
-        dict.fromkeys([normalize_pypi_module_name(package_name), *new_manifest.py_top_level_modules])
+        dict.fromkeys(
+            [normalize_pypi_module_name(package_name), *new_manifest.py_top_level_modules]
+        )
     )
-    norm_pkg = pkg_roots[0]
     findings_by_sym: dict[tuple[str, str], list[Finding]] = {}
     for finding in new_code_findings:
         findings_by_sym.setdefault((finding.file, finding.enclosing_symbol), []).append(finding)
@@ -1408,9 +1455,10 @@ def analyze_pypi_reachability(
                         for finding in findings_by_sym.get((loaded_file, "<module>"), ()):
                             key = (finding.file, finding.enclosing_symbol, finding.line)
                             mod_label = f"{matched_root}.{subpath}" if subpath else matched_root
+                            target_lbl = _target_label(finding)
                             call_traces.setdefault(
                                 key,
-                                f"{entry_prefix} -> {mod_label}.<module> -> {_target_label(finding)}",
+                                f"{entry_prefix} -> {mod_label}.<module> -> {target_lbl}",
                             )
                             locations.setdefault(
                                 key, StaticPath(cmod.file, imp.line, finding, True)
@@ -1466,9 +1514,10 @@ def analyze_pypi_reachability(
                                         if subpath
                                         else f"{matched_root}.{exported_name}"
                                     )
+                                    target_lbl = _target_label(finding)
                                     call_traces.setdefault(
                                         key,
-                                        f"{entry_prefix} -> {trace_sym} -> {_target_label(finding)}",
+                                        f"{entry_prefix} -> {trace_sym} -> {target_lbl}",
                                     )
                                     locations[key] = StaticPath(cmod.file, sym_call.line, finding)
                 continue
