@@ -11,7 +11,7 @@ from chainproof.registry.isolation import OUTPUT_LIMIT
 from chainproof.registry.worker import INPUT_LIMIT, analyze_inputs
 
 BUNDLE_LIMIT = 8 * 1024 * 1024
-MEMBER_LIMIT = 2000
+MEMBER_LIMIT = 4000
 
 
 def unpack(archive: Path, root: Path) -> None:

@@ -1,6 +1,6 @@
 # ChainProof Vercel preview
 
-The deployment branch starts at the normal merge of [audit PR #1](https://github.com/jeevan-9797/Token-Burners-/pull/1). The dedicated Vercel project is `innovators23/chainproof-token-burners` on Hobby. The [protected staged dashboard](https://chainproof-token-burners-fjwzh9bl0-innovators23.vercel.app) is built from commit `05fcd943a2a8c093ab91da0ae114f42390f41d84`. Vercel Authentication is enabled and the build has no production alias. Leave `VITE_API_BASE_URL` unset until an authenticated HTTPS backend is available. The staged dashboard renders the real benchmark and an explicit disconnected state for scans.
+The dedicated Hobby project is `innovators23/chainproof-token-burners`. Keep Vercel Authentication enabled for Preview and use the unique deployment URL during verification. The initial [protected dashboard build](https://chainproof-token-burners-fjwzh9bl0-innovators23.vercel.app) came from commit `05fcd943a2a8c093ab91da0ae114f42390f41d84` and has no production alias.
 
 ## Build
 
@@ -11,14 +11,30 @@ npm --prefix web ci --ignore-scripts --no-audit --no-fund
 npm --prefix web run build:vercel
 ```
 
-The Vercel build accepts an explicit HTTPS DNS origin as the browser API URL. A missing or invalid origin never falls back to the viewer's local API. Put database credentials, service role keys, Sandbox credentials, signing keys and connection strings in server-side secret storage only.
+Set `VITE_API_BASE_URL=same-origin` for the combined Vite and FastAPI Preview. The browser calls `/health` and `/v1/*` on the frontend origin. Vite also accepts an explicit HTTPS DNS origin for a separately hosted authenticated API. The cloud build uses a lockfile-derived `requirements.txt` with the `cloud` extra. Generate it inside a clean staging directory containing the tracked `api`, `chainproof`, `web`, `benchmarks/risk_model_results.json`, and `vercel.json` at the verified commit.
+
+```powershell
+uv export --locked --extra cloud --no-dev --no-emit-project --format requirements.txt --output-file "$stage/requirements.txt"
+vercel link --cwd "$stage" --scope innovators23 --project chainproof-token-burners --yes
+vercel deploy --cwd "$stage" --scope innovators23 --environment preview --yes
+```
 
 Vercel required the first deployment to target its Production environment. The approved first build used `--prod --skip-domain`, which left production aliases unassigned. Use the protected unique URL for testing. Promotion requires live backend, worker, authorization, and persistence checks. [Vercel staging workflow](https://vercel.com/docs/deployments/environments)
 
-## Account steps for the full service
+## Preview configuration
 
-1. Sign in to Supabase and select a Free organization with an unused active project slot. Create a Free project dedicated to ChainProof, or connect the Supabase plugin so its organization and available plan can be checked. Leave paid options and trials untouched.
-2. Configure invite-only Supabase Auth and provide the project URL and publishable key through the deployment configuration. Keep database credentials in the backend secret store. The PostgreSQL adapter, ownership and quota checks still need implementation and verification before wiring the API.
-3. Verify the cloud Sandbox worker or nominate a Docker-enabled teammate to operate the private fallback in [Cloud architecture](CLOUD_ARCHITECTURE.md). The hosted preview can connect only after the real service passes authorization and isolation checks.
+| Preview variable | Value |
+| --- | --- |
+| `CHAINPROOF_CLOUD_PROJECT_REF` | Supabase project reference |
+| `CHAINPROOF_CLOUD_PUBLISHABLE_KEY` | Supabase publishable key for Auth verification |
+| `CHAINPROOF_CLOUD_DATABASE_URL` | Secret transaction-pooler DSN for the restricted runtime login |
+| `CHAINPROOF_CLOUD_SANDBOX_SNAPSHOT_ID` | Fresh snapshot of the locked, trusted worker |
+| `VITE_SUPABASE_URL` | Supabase project HTTPS URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key for browser sign-in |
+| `VITE_API_BASE_URL` | `same-origin` |
+
+Apply [the reviewed migration](../deploy/supabase/001_chainproof.sql) before provisioning a runtime login. Grant only `chainproof_writer` and use the project-specific username with the transaction pooler. The store verifies the pooler hostname and certificate against the [Supabase root CA](https://supabase.com/docs/guides/platform/ssl-enforcement). Keep the DSN in Vercel's Preview secret store. The worker inherits no application secret environment and has deny-all networking.
+
+Configure invite-only Supabase Auth and verify sign-in with two authorized users. A release requires live npm and PyPI scans, owner-only history, all three exports, and an anonymous-request denial check at both deployment and application boundaries. Deploy an updated worker snapshot before the old snapshot expires. Until a verified deployment has approval for promotion, use the protected Preview URL.
 
 [Vercel deployment protection](https://vercel.com/docs/deployment-protection) · [Supabase Free limits](https://supabase.com/pricing)

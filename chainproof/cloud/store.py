@@ -4,6 +4,7 @@ import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from pathlib import Path
 from uuid import UUID, uuid4
 
 from psycopg import Connection, connect
@@ -14,6 +15,7 @@ from chainproof.services.scan import ScanError
 
 logger = logging.getLogger(__name__)
 current_owner: ContextVar[UUID | None] = ContextVar("chainproof_owner", default=None)
+SUPABASE_ROOT_CA = Path(__file__).with_name("supabase-root-ca.pem")
 
 
 class PostgresReportStore:
@@ -30,7 +32,7 @@ class PostgresReportStore:
             self.dsn,
             connect_timeout=5,
             sslmode=self.sslmode,
-            sslrootcert="system" if self.sslmode == "verify-full" else None,
+            sslrootcert=str(SUPABASE_ROOT_CA) if self.sslmode == "verify-full" else None,
             prepare_threshold=None,
         ) as connection:
             connection.execute("set local statement_timeout = '5s'")

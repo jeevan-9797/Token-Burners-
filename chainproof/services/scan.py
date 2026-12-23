@@ -4,6 +4,7 @@ import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import AbstractContextManager, ExitStack, contextmanager
+from functools import partial
 from pathlib import Path
 from threading import BoundedSemaphore
 from time import perf_counter
@@ -35,6 +36,7 @@ from chainproof.services.interfaces import (
     Analyzer,
     ApplicationContext,
     ArtifactPair,
+    PreparedAnalyzer,
     ReportStore,
 )
 from chainproof.services.standards import dependency_mappings
@@ -319,7 +321,15 @@ class ScanService:
         if not self._slots.acquire(blocking=False):
             raise ScanError("ANALYZER_UNAVAILABLE", "All analyzer workers are busy.")
         try:
-            future = self._executor.submit(analyzer.analyze, pair, app, metadata)
+            if isinstance(analyzer, PreparedAnalyzer):
+                run = analyzer.prepare(pair, app, metadata)
+            else:
+                run = partial(analyzer.analyze, pair, app, metadata)
+        except BaseException:
+            self._slots.release()
+            raise
+        try:
+            future = self._executor.submit(run)
         except RuntimeError:
             self._slots.release()
             raise ScanError("ANALYZER_UNAVAILABLE", "The analyzer is shutting down.") from None

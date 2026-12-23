@@ -4,6 +4,8 @@ import io
 import json
 import re
 import stat
+from collections.abc import Callable
+from time import monotonic
 from zipfile import ZIP_STORED, ZipFile
 
 from pydantic import ValidationError
@@ -20,22 +22,29 @@ from chainproof.services.scan import ScanError
 def pack_inputs(pair: ArtifactPair, app: ApplicationContext) -> bytes:
     output = io.BytesIO()
     count = 0
+    deadline = monotonic() + 20
     with ZipFile(output, "w", ZIP_STORED) as archive:
         for name, root in (("old", pair.old_root), ("new", pair.new_root), ("app", app.root)):
             if root is None:
                 continue
             for path in sorted(root.rglob("*")):
-                mode = path.lstat().st_mode
-                if stat.S_ISDIR(mode):
+                if monotonic() > deadline:
+                    raise ScanError("ANALYSIS_TIMEOUT", "Preparing isolated analysis timed out.")
+                info = path.lstat()
+                if stat.S_ISDIR(info.st_mode):
                     continue
                 relative = path.relative_to(root).as_posix()
-                if not stat.S_ISREG(mode) or not is_artifact_relative_path(relative):
+                if not stat.S_ISREG(info.st_mode) or not is_artifact_relative_path(relative):
                     raise ScanError("UNSAFE_ARCHIVE", "An analysis input is not a safe file.")
                 count += 1
-                with path.open("rb") as source:
-                    data = source.read(max(0, BUNDLE_LIMIT - output.tell()) + 1)
-                if count > MEMBER_LIMIT or output.tell() + len(data) > BUNDLE_LIMIT:
+                if count > MEMBER_LIMIT or output.tell() + info.st_size > BUNDLE_LIMIT:
                     raise ScanError("ARCHIVE_LIMIT", "The isolated analysis bundle is too large.")
+                with path.open("rb") as source:
+                    data = source.read(info.st_size + 1)
+                if len(data) != info.st_size:
+                    raise ScanError(
+                        "UNSAFE_ARCHIVE", "An analysis input changed during preparation."
+                    )
                 archive.writestr(f"{name}/{relative}", data)
     if output.tell() > BUNDLE_LIMIT:
         raise ScanError("ARCHIVE_LIMIT", "The isolated analysis bundle is too large.")
@@ -56,6 +65,11 @@ class VercelSandboxAnalyzer:
     def analyze(
         self, pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
     ) -> AnalyzerResult:
+        return self.prepare(pair, app, metadata)()
+
+    def prepare(
+        self, pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
+    ) -> Callable[[], AnalyzerResult]:
         payload = json.dumps(
             {
                 "dependency": pair.dependency.model_dump(mode="json"),
@@ -68,6 +82,9 @@ class VercelSandboxAnalyzer:
         if len(payload) > INPUT_LIMIT:
             raise ScanError("INVALID_REGISTRY_METADATA", "Analyzer inputs exceed the input limit.")
         archive = pack_inputs(pair, app)
+        return lambda: self._run(archive, payload)
+
+    def _run(self, archive: bytes, payload: bytes) -> AnalyzerResult:
         try:
             with sync.create_sandbox(
                 source=SnapshotSource(snapshot_id=self.snapshot_id),

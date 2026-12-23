@@ -12,21 +12,26 @@ psycopg = pytest.importorskip("psycopg")
 pytest.importorskip("vercel")
 
 from chainproof.cloud.api import secured_app  # noqa: E402
-from chainproof.cloud.sandbox import pack_inputs  # noqa: E402
+from chainproof.cloud.sandbox import VercelSandboxAnalyzer, pack_inputs  # noqa: E402
 from chainproof.cloud.sandbox_worker import unpack  # noqa: E402
 from chainproof.cloud.store import PostgresReportStore, current_owner  # noqa: E402
 from chainproof.schemas.models import DependencyChange  # noqa: E402
-from chainproof.services.interfaces import ApplicationContext, ArtifactPair  # noqa: E402
+from chainproof.services.interfaces import (  # noqa: E402
+    AnalysisMetadata,
+    ApplicationContext,
+    ArtifactPair,
+)
 from chainproof.services.scan import ScanError  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_bundle_paths_and_worker_unpack(tmp_path):
+@pytest.fixture
+def artifact_pair(tmp_path):
     source = tmp_path / "input"
     source.mkdir()
     (source / "package.json").write_text('{"name":"demo"}', encoding="utf-8")
-    pair = ArtifactPair(
+    return ArtifactPair(
         DependencyChange.model_validate(
             {
                 "ecosystem": "npm",
@@ -41,8 +46,11 @@ def test_bundle_paths_and_worker_unpack(tmp_path):
         None,
         source,
     )
+
+
+def test_bundle_paths_and_worker_unpack(tmp_path, artifact_pair):
     archive = tmp_path / "input.zip"
-    archive.write_bytes(pack_inputs(pair, ApplicationContext()))
+    archive.write_bytes(pack_inputs(artifact_pair, ApplicationContext()))
     destination = tmp_path / "unpacked"
     destination.mkdir()
     unpack(archive, destination)
@@ -54,6 +62,21 @@ def test_bundle_paths_and_worker_unpack(tmp_path):
     with pytest.raises((ValueError, ScanError)):
         unpack(archive, destination)
     assert not (tmp_path / "escape").exists()
+
+
+def test_prepared_sandbox_worker_no_longer_needs_snapshot_paths(artifact_pair, monkeypatch):
+    analyzer = VercelSandboxAnalyzer("snap_test")
+    captured = {}
+
+    def run(archive, payload):
+        with ZipFile(io.BytesIO(archive)) as entries:
+            captured["package"] = entries.read("new/package.json")
+
+    monkeypatch.setattr(analyzer, "_run", run)
+    work = analyzer.prepare(artifact_pair, ApplicationContext(), AnalysisMetadata())
+    (artifact_pair.new_root / "package.json").unlink()
+    work()
+    assert captured["package"] == b'{"name":"demo"}'
 
 
 @pytest.fixture

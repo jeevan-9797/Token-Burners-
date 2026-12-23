@@ -1,7 +1,7 @@
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from chainproof.schemas.models import AnalyzerResult, DependencyChange, ScanReport
 
@@ -40,6 +40,15 @@ class Analyzer(Protocol):
 class IsolatedAnalyzer(Analyzer, Protocol):
     def check_ready(self) -> None:
         """Raise a typed error if the isolated runtime is unavailable."""
+        ...
+
+
+@runtime_checkable
+class PreparedAnalyzer(Analyzer, Protocol):
+    def prepare(
+        self, pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
+    ) -> Callable[[], AnalyzerResult]:
+        """Capture inputs while the workspace is open."""
         ...
 
 
