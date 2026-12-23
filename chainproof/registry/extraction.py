@@ -7,6 +7,7 @@ import tarfile
 import unicodedata
 import zipfile
 import zlib
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -72,9 +73,10 @@ def _copy(source: BinaryIO, target: BinaryIO, maximum: int) -> int:
 
 
 class _Extraction:
-    def __init__(self, root: Path, limits: ArchiveLimits):
+    def __init__(self, root: Path, limits: ArchiveLimits, bundle: zipfile.ZipFile | None):
         self.root = root
         self.limits = limits
+        self.bundle = bundle
         self.used = 0
         self.paths: dict[tuple[str, ...], tuple[tuple[str, ...], bool]] = {}
         self.explicit: set[tuple[str, ...]] = set()
@@ -90,16 +92,19 @@ class _Extraction:
                 raise _bad()
         self.explicit.add(key)
         path = self.root.joinpath(*parts)
-        if directory:
-            path.mkdir(parents=True, exist_ok=True)
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
+        if self.bundle is None:
+            (path if directory else path.parent).mkdir(parents=True, exist_ok=True)
         return path
 
     def write(self, path: Path, source: BinaryIO, size: int) -> None:
         if size < 0 or size > self.limits.file_bytes or self.used + size > self.limits.total_bytes:
             raise _over()
-        with path.open("xb") as target:
+        destination = (
+            self.bundle.open(path.relative_to(self.root).as_posix(), "w")
+            if self.bundle is not None
+            else path.open("xb")
+        )
+        with destination as target:
             count = _copy(source, target, size)
         if count != size:
             raise ScanError("MALFORMED_ARCHIVE", "An archive member has an invalid size.")
@@ -189,22 +194,27 @@ def extract_artifact(
     limits: ArchiveLimits,
     *,
     package: str | None = None,
+    packed: bool = False,
 ) -> None:
-    """Publish a fresh extraction directory only after the archive validates."""
+    """Publish validated files as a directory or a stored ZIP for isolated analysis."""
     if destination.exists() or destination.is_symlink():
         raise _bad()
     try:
         with TemporaryDirectory(prefix="extract-", dir=destination.parent) as scratch:
             staging = Path(scratch)
             root = staging / "snapshot"
-            root.mkdir()
-            extraction = _Extraction(root, limits)
-            if ecosystem == Ecosystem.NPM:
-                _tar(archive, staging, extraction, package)
-            else:
-                _wheel(archive, extraction)
-            if not any(not directory for _, directory in extraction.paths.values()):
-                raise ScanError("MALFORMED_ARCHIVE", "The archive contains no regular files.")
-            shutil.move(root, destination)
+            bundle_path = staging / "snapshot.zip"
+            if not packed:
+                root.mkdir()
+            target = zipfile.ZipFile(bundle_path, "x") if packed else nullcontext()
+            with target as bundle:
+                extraction = _Extraction(root, limits, bundle)
+                if ecosystem == Ecosystem.NPM:
+                    _tar(archive, staging, extraction, package)
+                else:
+                    _wheel(archive, extraction)
+                if not any(not directory for _, directory in extraction.paths.values()):
+                    raise ScanError("MALFORMED_ARCHIVE", "The archive contains no regular files.")
+            shutil.move(bundle_path if packed else root, destination)
     except (OSError, ValueError, EOFError, tarfile.TarError, zipfile.BadZipFile, zlib.error) as exc:
         raise ScanError("MALFORMED_ARCHIVE", "The archive could not be extracted safely.") from exc

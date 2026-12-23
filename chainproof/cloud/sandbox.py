@@ -3,10 +3,13 @@
 import io
 import json
 import logging
+import os
 import re
 import stat
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from pathlib import Path
 from time import monotonic
+from typing import BinaryIO
 from zipfile import ZIP_STORED, ZipFile
 
 from pydantic import ValidationError
@@ -20,41 +23,79 @@ from chainproof.services.interfaces import AnalysisMetadata, ApplicationContext,
 from chainproof.services.scan import ScanError
 
 logger = logging.getLogger(__name__)
+PREPARATION_SECONDS = 30
+SANDBOX_SESSION_SECONDS = 22
+
+
+def _input_files(root: Path, deadline: float) -> Iterator[tuple[str, int, BinaryIO]]:
+    # DirEntry reuses the metadata returned by the directory scan on Windows.
+    # Avoid a separate lstat and a Path allocation for every registry member.
+    pending = [(os.fspath(root), "")]
+    while pending:
+        directory, prefix = pending.pop()
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                if monotonic() >= deadline:
+                    raise ScanError("ANALYSIS_TIMEOUT", "Preparing isolated analysis timed out.")
+                relative = prefix + entry.name
+                info = entry.stat(follow_symlinks=False)
+                if getattr(
+                    info, "st_file_attributes", 0
+                ) & stat.FILE_ATTRIBUTE_REPARSE_POINT or not is_artifact_relative_path(relative):
+                    raise ScanError("UNSAFE_ARCHIVE", "An analysis input has an unsafe path.")
+                if stat.S_ISDIR(info.st_mode):
+                    pending.append((entry.path, relative + "/"))
+                elif stat.S_ISREG(info.st_mode):
+                    with open(entry.path, "rb") as source:
+                        yield relative, info.st_size, source
+                else:
+                    raise ScanError("UNSAFE_ARCHIVE", "An analysis input is not a regular file.")
+
+
+def _packed_files(root: Path, deadline: float) -> Iterator[tuple[str, int, BinaryIO]]:
+    if root.stat().st_size > BUNDLE_LIMIT:
+        raise ScanError("ARCHIVE_LIMIT", "A packed snapshot exceeds the analysis bundle limit.")
+    with ZipFile(root) as bundle:
+        for member in bundle.infolist():
+            if monotonic() >= deadline:
+                raise ScanError("ANALYSIS_TIMEOUT", "Preparing isolated analysis timed out.")
+            if member.compress_type != ZIP_STORED or not is_artifact_relative_path(
+                member.orig_filename
+            ):
+                raise ScanError("UNSAFE_ARCHIVE", "A packed snapshot contains an unsafe input.")
+            with bundle.open(member) as source:
+                yield member.orig_filename, member.file_size, source
 
 
 def pack_inputs(pair: ArtifactPair, app: ApplicationContext) -> bytes:
     output = io.BytesIO()
     count = 0
-    deadline = monotonic() + 20
+    deadline = monotonic() + PREPARATION_SECONDS
     with ZipFile(output, "w", ZIP_STORED) as archive:
         for name, root in (("old", pair.old_root), ("new", pair.new_root), ("app", app.root)):
             if root is None:
                 continue
-            for path in sorted(root.rglob("*")):
-                if monotonic() > deadline:
-                    raise ScanError("ANALYSIS_TIMEOUT", "Preparing isolated analysis timed out.")
-                info = path.lstat()
-                if stat.S_ISDIR(info.st_mode):
-                    continue
-                relative = path.relative_to(root).as_posix()
-                if not stat.S_ISREG(info.st_mode) or not is_artifact_relative_path(relative):
-                    raise ScanError("UNSAFE_ARCHIVE", "An analysis input is not a safe file.")
+            inputs = _packed_files if pair.packed and name != "app" else _input_files
+            for relative, size, source in inputs(root, deadline):
                 count += 1
-                if count > MEMBER_LIMIT or output.tell() + info.st_size > BUNDLE_LIMIT:
+                if count > MEMBER_LIMIT or output.tell() + size > BUNDLE_LIMIT:
                     raise ScanError("ARCHIVE_LIMIT", "The isolated analysis bundle is too large.")
-                with path.open("rb") as source:
-                    data = source.read(info.st_size + 1)
-                if len(data) != info.st_size:
+                data = source.read(size + 1)
+                if len(data) != size:
                     raise ScanError(
                         "UNSAFE_ARCHIVE", "An analysis input changed during preparation."
                     )
                 archive.writestr(f"{name}/{relative}", data)
+    if monotonic() >= deadline:
+        raise ScanError("ANALYSIS_TIMEOUT", "Preparing isolated analysis timed out.")
     if output.tell() > BUNDLE_LIMIT:
         raise ScanError("ARCHIVE_LIMIT", "The isolated analysis bundle is too large.")
     return output.getvalue()
 
 
 class VercelSandboxAnalyzer:
+    accepts_packed_snapshots = True
+
     def __init__(self, snapshot_id: str):
         if not re.fullmatch(r"snap_[A-Za-z0-9]+", snapshot_id):
             raise ValueError("A pinned, trusted Vercel Sandbox snapshot is required.")
@@ -96,7 +137,7 @@ class VercelSandboxAnalyzer:
                 ports=[],
                 env={},
                 resources=SandboxResources(vcpus=1, memory=2048),
-                execution_time_limit=35,
+                execution_time_limit=SANDBOX_SESSION_SECONDS,
                 region="iad1",
                 failover_regions=[],
             ) as box:

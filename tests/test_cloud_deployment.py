@@ -1,6 +1,7 @@
 import io
 import os
 import re
+from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
 from zipfile import ZipFile
@@ -79,6 +80,19 @@ def test_prepared_sandbox_worker_no_longer_needs_snapshot_paths(artifact_pair, m
     (artifact_pair.new_root / "package.json").unlink()
     work()
     assert captured["package"] == b'{"name":"demo"}'
+
+
+def test_large_packed_snapshots_merge_without_a_directory_walk(tmp_path, artifact_pair):
+    snapshots = [tmp_path / name for name in ("old.zip", "new.zip")]
+    for root in snapshots:
+        with ZipFile(root, "w") as snapshot:
+            for index in range(1100):
+                snapshot.writestr(f"lib/member-{index}.js", "module.exports = 1;")
+    pair = replace(artifact_pair, old_root=snapshots[0], new_root=snapshots[1], packed=True)
+    with ZipFile(io.BytesIO(pack_inputs(pair, ApplicationContext()))) as bundle:
+        assert len(bundle.infolist()) == 2200
+        assert bundle.read("old/lib/member-0.js") == b"module.exports = 1;"
+        assert bundle.read("new/lib/member-1099.js") == b"module.exports = 1;"
 
 
 def test_prepared_worker_receives_request_context(artifact_pair, monkeypatch):

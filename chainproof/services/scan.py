@@ -67,6 +67,7 @@ class SourceSnapshot(ContractModel):
     install_path: NonEmpty | None = None
     version: NonEmpty
     root: Path
+    packed: bool = False
     metadata: dict[str, Any] | None = None
     artifact: ArtifactRecord | None = None
 
@@ -231,11 +232,16 @@ class ScanService:
                         raise ScanError(
                             "MISSING_SNAPSHOT", "A required dependency snapshot is missing."
                         )
-                    if not new.root.is_dir() or (old is not None and not old.root.is_dir()):
+                    valid = Path.is_file if new.packed else Path.is_dir
+                    if (
+                        (new.packed and resolver is None)
+                        or not valid(new.root)
+                        or (old is not None and (old.packed != new.packed or not valid(old.root)))
+                    ):
                         raise ScanError(
                             "MISSING_SNAPSHOT", "A required dependency snapshot is unavailable."
                         )
-                    pair = ArtifactPair(change, old.root if old else None, new.root)
+                    pair = ArtifactPair(change, old.root if old else None, new.root, new.packed)
                     metadata = AnalysisMetadata(
                         old.metadata if old else None,
                         new.metadata,

@@ -36,7 +36,8 @@ def npm_tar(files: dict[str, bytes], *, member: tuple[str, bytes] | None = None)
     return buffer.getvalue()
 
 
-def test_scoped_published_package_root_is_extracted(tmp_path):
+@pytest.mark.parametrize("packed", [False, True])
+def test_scoped_published_package_root_is_extracted(tmp_path, packed):
     archive = tmp_path / "package.tar.gz"
     archive.write_bytes(
         npm_tar(
@@ -45,8 +46,15 @@ def test_scoped_published_package_root_is_extracted(tmp_path):
         )
     )
     root = tmp_path / "snapshot"
-    extract_artifact(archive, root, Ecosystem.NPM, ArchiveLimits(), package="@types/is-number")
-    assert (root / "package.json").read_bytes() == b'{"name":"@types/is-number"}'
+    extract_artifact(
+        archive, root, Ecosystem.NPM, ArchiveLimits(), package="@types/is-number", packed=packed
+    )
+    if packed:
+        with zipfile.ZipFile(root) as snapshot:
+            assert snapshot.namelist() == ["package.json"]
+            assert snapshot.read("package.json") == b'{"name":"@types/is-number"}'
+    else:
+        assert (root / "package.json").read_bytes() == b'{"name":"@types/is-number"}'
 
 
 @pytest.mark.parametrize(
@@ -316,11 +324,12 @@ def test_sdist_only_is_explicitly_unsupported(monkeypatch):
         (b"corrupt", Ecosystem.PYPI, "MALFORMED_ARCHIVE"),
     ],
 )
-def test_archive_rejection_and_cleanup(tmp_path, archive, ecosystem, code):
+@pytest.mark.parametrize("packed", [False, True])
+def test_archive_rejection_and_cleanup(tmp_path, archive, ecosystem, code, packed):
     source = tmp_path / "archive"
     source.write_bytes(archive)
     destination = tmp_path / "published"
     with pytest.raises(ScanError) as exc:
-        extract_artifact(source, destination, ecosystem, ArchiveLimits(10, 10, 2))
+        extract_artifact(source, destination, ecosystem, ArchiveLimits(10, 10, 2), packed=packed)
     assert exc.value.code == code
     assert list(tmp_path.iterdir()) == [source]

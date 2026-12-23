@@ -8,11 +8,12 @@ from chainproof.schemas.models import AnalyzerResult, DependencyChange, ScanRepo
 
 @dataclass(frozen=True)
 class ArtifactPair:
-    """Dependency change with paths to unpacked artifact roots."""
+    """Dependency change with paths to extracted directories or validated ZIPs."""
 
     dependency: DependencyChange
     old_root: Path | None
     new_root: Path
+    packed: bool = False
 
 
 @dataclass(frozen=True)
