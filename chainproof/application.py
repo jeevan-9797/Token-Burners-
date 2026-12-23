@@ -218,6 +218,8 @@ def _pypi_pins(root: Path, package: str):
 
 def selected_manifest(root: Path, selection: RegistryComparison) -> tuple[str, str | None]:
     try:
+        if selection.old is None:
+            raise ValueError
         package, old = exact_identity(selection.ecosystem, selection.package, selection.old)
         pins = (
             _npm_pins(root, package)
@@ -238,7 +240,7 @@ def selected_manifest(root: Path, selection: RegistryComparison) -> tuple[str, s
             matching.append((manifest, integrity))
         if matching:
             return matching[0]
-    except (ValueError, ScanError):
+    except (ValueError, ScanError, RecursionError):
         pass
     raise ScanError(
         "APPLICATION_VERSION_UNVERIFIED",
@@ -303,7 +305,7 @@ def github_archive(owner: str, repository: str, commit: str) -> bytes:
                 allow_redirects=False,
             )
             return sink.getvalue()
-    except (UnicodeError, ValueError):
+    except (UnicodeError, ValueError, RecursionError):
         raise ScanError("APPLICATION_GITHUB_UNAVAILABLE", "Invalid GitHub response.") from None
     except ScanError as exc:
         if exc.code == "ARTIFACT_TOO_LARGE":

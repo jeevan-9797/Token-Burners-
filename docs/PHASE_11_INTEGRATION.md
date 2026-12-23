@@ -28,3 +28,6 @@ To start the local API, use the repository's SQLite settings with
 `uv run --locked uvicorn chainproof.main:app --host 127.0.0.1 --port 8000`.
 For cloud integration, build a fresh Sandbox snapshot from the reviewed feature commit and configure
 its ID in the integration environment. Old workers can still handle package-only scans.
+With that snapshot ID in `CHAINPROOF_CLOUD_SANDBOX_SNAPSHOT_ID` and Vercel credentials scoped to
+the integration project, run
+`uv run --locked --extra cloud python scripts/verify_cloud_sandbox.py --application`.

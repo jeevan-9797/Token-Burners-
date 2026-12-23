@@ -20,6 +20,7 @@ from chainproof.cloud.api import secured_app  # noqa: E402
 from chainproof.cloud.sandbox import VercelSandboxAnalyzer, pack_inputs  # noqa: E402
 from chainproof.cloud.sandbox_worker import unpack  # noqa: E402
 from chainproof.cloud.store import PostgresReportStore, current_owner  # noqa: E402
+from chainproof.registry.http import RegistryHTTP  # noqa: E402
 from chainproof.registry.isolation import DockerAnalyzer  # noqa: E402
 from chainproof.schemas.models import AnalyzerResult, DependencyChange  # noqa: E402
 from chainproof.services.interfaces import (  # noqa: E402
@@ -203,8 +204,13 @@ def test_real_database_ownership_downloads_quota_and_rls(cloud_db):
         current_owner.reset(token)
 
 
-def test_application_zip_uses_cloud_auth_owner_and_quota(cloud_db, inert_registry, emulated_worker):
+def test_application_zip_uses_cloud_auth_owner_and_quota(
+    cloud_db, inert_registry, emulated_worker, monkeypatch
+):
     store, (alice, bob, _), _ = cloud_db
+    monkeypatch.setattr(
+        RegistryHTTP, "post_json", lambda self, url, hosts, sink, limit, body: sink.write(b"{}")
+    )
 
     def authenticate(value):
         if value == "Bearer alice":
