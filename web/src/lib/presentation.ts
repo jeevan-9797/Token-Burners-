@@ -1,4 +1,4 @@
-import type { DependencyReport, Evidence, ScanReport } from "../api/types";
+import type { ApplicationSource, DependencyReport, Evidence, ScanReport } from "../api/types";
 
 export const ecosystemName = { npm: "npm", pypi: "PyPI" } as const;
 
@@ -19,7 +19,13 @@ export function isDemo(report: ScanReport): boolean {
 
 export function sourceLabel(report: ScanReport): string {
   if (isDemo(report)) return "Demo data";
+  if (report.application_source) return "Application scan";
   return report.source_mode === "registry" ? "Live registry" : "Local snapshot";
+}
+
+export function applicationSource({ kind, commit, manifest }: ApplicationSource): string {
+  const origin = kind === "github" ? `GitHub commit ${commit?.slice(0, 7) ?? "not stated"}` : "Uploaded ZIP";
+  return `${origin}, installed version from ${manifest}`;
 }
 
 /** The API ends summaries with evidence references such as "(package.json:5; e1)". */

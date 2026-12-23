@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import type { DependencyReport, Evidence } from "../api/types";
 import { changeTag, headline, packageLine, whyItMatters } from "../lib/presentation";
 import { actionText, evidenceChain, evidenceTitle, reasonText, scoreBreakdown } from "../lib/report";
+import { ApplicationImpact } from "./ApplicationImpact";
 import { ArtifactIntegrity } from "./ArtifactIntegrity";
 import { Icon } from "./Icon";
 import { KnownVulnerabilities } from "./KnownVulnerabilities";
@@ -53,10 +54,13 @@ export function DependencySection({
   report,
   showIdentity,
   fromRegistry,
+  application = false,
 }: {
   report: DependencyReport;
   showIdentity: boolean;
   fromRegistry: boolean;
+  /** True for application scans, so a missing result is stated instead of hidden. */
+  application?: boolean;
 }) {
   const Heading = showIdentity ? "h2" : "h1";
   const breakdown = scoreBreakdown(report);
@@ -90,6 +94,8 @@ export function DependencySection({
           <Icon name="alert" /> Some checks could not be completed.
         </p>
       )}
+
+      {application && <ApplicationImpact report={report} />}
 
       {chains.length > 0 && (
         <section className="ruled" aria-label="How the new code can run">

@@ -1,0 +1,310 @@
+{
+  "schema_version": "1.0",
+  "scan_id": "6fd2c213-fa90-4091-bc6d-170f75e65458",
+  "case_id": "registry",
+  "synthetic": false,
+  "decision": "WARN",
+  "dependencies": [
+    {
+      "dependency": {
+        "package_id": "npm:esbuild",
+        "package": "esbuild",
+        "ecosystem": "npm",
+        "install_path": "node_modules/esbuild",
+        "change": "upgrade",
+        "old": "0.8.0",
+        "new": "0.9.0"
+      },
+      "coverage": "partial",
+      "reachability": "unknown",
+      "factors": {
+        "C": 100,
+        "P": 0,
+        "R": 0,
+        "O": 0,
+        "E": 100
+      },
+      "score": 45,
+      "decision": "WARN",
+      "reasons": [
+        "REVIEW_SCORE",
+        "PARTIAL_COVERAGE"
+      ],
+      "evidence": [
+        {
+          "path": "install.js",
+          "line": 75,
+          "message": "new environment access"
+        },
+        {
+          "path": "install.js",
+          "line": 163,
+          "message": "new environment access"
+        },
+        {
+          "path": "install.js",
+          "line": 173,
+          "message": "new environment access"
+        },
+        {
+          "path": "install.js",
+          "line": 174,
+          "message": "new environment access"
+        },
+        {
+          "path": "install.js",
+          "line": 183,
+          "message": "new file write"
+        },
+        {
+          "path": "install.js",
+          "line": 191,
+          "message": "new environment access"
+        },
+        {
+          "path": "install.js",
+          "line": 192,
+          "message": "new environment access"
+        },
+        {
+          "path": "lib/main.d.ts",
+          "line": null,
+          "message": "base unsupported source file"
+        },
+        {
+          "path": "lib/main.d.ts",
+          "line": null,
+          "message": "unsupported source file"
+        },
+        {
+          "path": "lib/main.js",
+          "line": 1281,
+          "message": "new environment access"
+        },
+        {
+          "path": "lib/main.js",
+          "line": 1282,
+          "message": "new environment access"
+        },
+        {
+          "path": "lib/main.js",
+          "line": 1362,
+          "message": "new process launch"
+        }
+      ],
+      "new_capabilities": [
+        "NEW_ENVIRONMENT_ACCESS",
+        "NEW_FILE_WRITE",
+        "NEW_PROCESS_LAUNCH"
+      ],
+      "artifacts": [
+        {
+          "ecosystem": "npm",
+          "package": "esbuild",
+          "version": "0.8.0",
+          "sha256": "3d9e1c23060b7f8c7e3aa1f99d5f2c048ba267f06ad1eea8eb3b426e2ea44e7d",
+          "integrity": "verified",
+          "verified_against": [
+            "registry"
+          ],
+          "source": "registry.npmjs.org"
+        },
+        {
+          "ecosystem": "npm",
+          "package": "esbuild",
+          "version": "0.9.0",
+          "sha256": "20b547fb1af4db0d26e9f5bf0509ded89880584339db5709be3b1c96d0a4a5c5",
+          "integrity": "verified",
+          "verified_against": [
+            "registry"
+          ],
+          "source": "registry.npmjs.org"
+        }
+      ],
+      "severity": "warning",
+      "remediation": "Review evidence and coverage before approving the update.",
+      "explanation": {
+        "summary": "This update introduces process launch capability with partial analysis coverage (unknown: install.js:75; install.js:163; install.js:173; install.js:174; install.js:183; e1, e2, e3, e4, e5).",
+        "action": "Review evidence and coverage before approving the update.",
+        "source": "template"
+      },
+      "security_mappings": [
+        {
+          "framework": "OWASP Top 10:2025",
+          "identifier": "A03:2025",
+          "title": "Software Supply Chain Failures",
+          "status": "implemented",
+          "justification": "The update introduced behavior or changed comparable provenance.",
+          "reference_url": "https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/",
+          "evidence": [
+            {
+              "path": "install.js",
+              "line": 75,
+              "message": "new environment access"
+            },
+            {
+              "path": "install.js",
+              "line": 163,
+              "message": "new environment access"
+            },
+            {
+              "path": "install.js",
+              "line": 173,
+              "message": "new environment access"
+            },
+            {
+              "path": "install.js",
+              "line": 174,
+              "message": "new environment access"
+            },
+            {
+              "path": "install.js",
+              "line": 191,
+              "message": "new environment access"
+            },
+            {
+              "path": "install.js",
+              "line": 192,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 1281,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 1282,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 1362,
+              "message": "new process launch"
+            }
+          ],
+          "supporting_signals": [
+            "introduced_behavior"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-07",
+          "title": "Risk assessment and tracking of changes",
+          "status": "partial",
+          "justification": "The dependency delta, review priority, and decision are recorded.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "dependency_delta",
+            "policy_decision"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-06",
+          "title": "Prioritize and communicate risk responses",
+          "status": "partial",
+          "justification": "The report communicates a review or hold action based on policy.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "policy_decision",
+            "template_action"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-09",
+          "title": "Software authenticity and integrity assessment",
+          "status": "partial",
+          "justification": "Artifact digests were verified against registry or lockfile data.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "verified_artifact_digest"
+          ]
+        },
+        {
+          "framework": "NIST SSDF 1.1",
+          "identifier": "PW.4.4",
+          "title": "Verify acquired third-party components against security requirements",
+          "status": "partial",
+          "justification": "Review uses static findings, digest checks, or advisory matches.",
+          "reference_url": "https://doi.org/10.6028/NIST.SP.800-218",
+          "evidence": [
+            {
+              "path": "install.js",
+              "line": 75,
+              "message": "new environment access"
+            },
+            {
+              "path": "install.js",
+              "line": 163,
+              "message": "new environment access"
+            },
+            {
+              "path": "install.js",
+              "line": 173,
+              "message": "new environment access"
+            },
+            {
+              "path": "install.js",
+              "line": 174,
+              "message": "new environment access"
+            },
+            {
+              "path": "install.js",
+              "line": 191,
+              "message": "new environment access"
+            },
+            {
+              "path": "install.js",
+              "line": 192,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 1281,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 1282,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 1362,
+              "message": "new process launch"
+            }
+          ],
+          "supporting_signals": [
+            "introduced_behavior",
+            "verified_artifact_digest"
+          ]
+        }
+      ],
+      "advisory_lookup": {
+        "source": "OSV",
+        "status": "unavailable",
+        "advisories": []
+      },
+      "application_reachability": {
+        "status": "unknown",
+        "coverage": "partial",
+        "limitations": [
+          "bounded_static_analysis",
+          "unresolved_or_unparsed_source"
+        ],
+        "paths": []
+      }
+    }
+  ],
+  "source_mode": "registry",
+  "coverage": "partial",
+  "application_source": {
+    "kind": "zip",
+    "manifest": "package.json"
+  }
+}

@@ -7,7 +7,7 @@ import { DependencySection } from "../components/DependencySection";
 import { Icon } from "../components/Icon";
 import { AdvisoryNotice } from "../components/KnownVulnerabilities";
 import { Loading, ScanFailed } from "../components/ScanStates";
-import { isDemo, packageLine, sourceLabel } from "../lib/presentation";
+import { applicationSource, isDemo, packageLine, sourceLabel } from "../lib/presentation";
 import { errorText } from "../lib/report";
 import { useTitle } from "../lib/useTitle";
 import { useScan } from "../lib/useScan";
@@ -114,6 +114,9 @@ function Report({ scanId }: { scanId: string }) {
         <p className="source">
           <span className="source-tag">{sourceLabel(report)}</span>
           {isDemo(report) && <span className="muted">Prepared example, not a real package.</span>}
+          {report.application_source && (
+            <span className="muted">{applicationSource(report.application_source)}</span>
+          )}
         </p>
 
         {dependencies.length === 0 && (
@@ -128,6 +131,7 @@ function Report({ scanId }: { scanId: string }) {
             report={item}
             showIdentity={!single}
             fromRegistry={report.source_mode === "registry"}
+            application={Boolean(report.application_source)}
           />
         ))}
 

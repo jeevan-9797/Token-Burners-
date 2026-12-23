@@ -66,6 +66,18 @@ const ERRORS: Record<string, string> = {
   REGISTRY_BUSY: "Other scans are running. Try again shortly.",
   REGISTRY_RATE_LIMITED: "The package registry is limiting requests. Try again shortly.",
   INTEGRITY_MISMATCH: "A downloaded file did not match its published checksum, so the scan was stopped.",
+  SCAN_QUOTA: "The scan limit for this account or service has been reached. Try again later.",
+  REGISTRY_TIMEOUT: "The package registry took too long to answer. Try again.",
+  ANALYSIS_TIMEOUT: "The analysis took too long and was stopped. Try again.",
+  APPLICATION_DISABLED: "Application scans are not available on this server yet.",
+  APPLICATION_WORKER_UNAVAILABLE: "The analyzer on this server does not support application scans yet.",
+  INVALID_APPLICATION_ZIP: "The server could not accept this project. Check for unusual file names, links or damaged files.",
+  APPLICATION_VERSION_UNVERIFIED: "The installed version could not be confirmed in the project's root manifest.",
+  APPLICATION_TIMEOUT: "The project took too long to upload or read. Try a smaller project.",
+  APPLICATION_REPOSITORY_NOT_FOUND: "That public repository or commit was not found.",
+  APPLICATION_GITHUB_UNAVAILABLE: "GitHub could not be reached. Try again, or upload a ZIP.",
+  APPLICATION_TOO_LARGE: "The project is over the scan limit: 2 MB zipped, 4 MB unzipped, 1,000 files or 1 MB for one file.",
+  HTTP_413: "The project is too large for this server.",
   SCAN_NOT_FOUND: "This scan was not found.",
 };
 

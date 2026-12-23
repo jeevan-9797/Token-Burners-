@@ -1,0 +1,123 @@
+{
+  "schema_version": "1.0",
+  "scan_id": "dfec58af-6629-4da0-9413-f4c0671b9175",
+  "case_id": "registry",
+  "synthetic": false,
+  "decision": "ALLOW",
+  "dependencies": [
+    {
+      "dependency": {
+        "package_id": "npm:is-number",
+        "package": "is-number",
+        "ecosystem": "npm",
+        "install_path": "node_modules/is-number",
+        "change": "upgrade",
+        "old": "6.0.0",
+        "new": "7.0.0"
+      },
+      "coverage": "complete",
+      "reachability": "none",
+      "factors": {
+        "C": 0,
+        "P": 0,
+        "R": 0,
+        "O": 0,
+        "E": 0
+      },
+      "score": 0,
+      "decision": "ALLOW",
+      "reasons": [],
+      "evidence": [],
+      "new_capabilities": [],
+      "artifacts": [
+        {
+          "ecosystem": "npm",
+          "package": "is-number",
+          "version": "6.0.0",
+          "sha256": "62589f25115042c4d34863bc8e6ab4790a8920b811949c30e0ebc5733aca66cb",
+          "integrity": "verified",
+          "verified_against": [
+            "registry"
+          ],
+          "source": "registry.npmjs.org"
+        },
+        {
+          "ecosystem": "npm",
+          "package": "is-number",
+          "version": "7.0.0",
+          "sha256": "7b75c1057198cf97696909a9bee176c9c5e9bcb5b03bf3ecef2f484defadd51e",
+          "integrity": "verified",
+          "verified_against": [
+            "registry"
+          ],
+          "source": "registry.npmjs.org"
+        }
+      ],
+      "severity": "note",
+      "remediation": "Continue normal dependency review and monitoring.",
+      "explanation": {
+        "summary": "No new capabilities or provenance changes were detected.",
+        "action": "Continue normal dependency review and monitoring.",
+        "source": "template"
+      },
+      "security_mappings": [
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-07",
+          "title": "Risk assessment and tracking of changes",
+          "status": "partial",
+          "justification": "The dependency delta, review priority, and decision are recorded.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "dependency_delta",
+            "policy_decision"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-09",
+          "title": "Software authenticity and integrity assessment",
+          "status": "partial",
+          "justification": "Artifact digests were verified against registry or lockfile data.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "verified_artifact_digest"
+          ]
+        },
+        {
+          "framework": "NIST SSDF 1.1",
+          "identifier": "PW.4.4",
+          "title": "Verify acquired third-party components against security requirements",
+          "status": "partial",
+          "justification": "Review uses static findings, digest checks, or advisory matches.",
+          "reference_url": "https://doi.org/10.6028/NIST.SP.800-218",
+          "evidence": [],
+          "supporting_signals": [
+            "verified_artifact_digest"
+          ]
+        }
+      ],
+      "advisory_lookup": {
+        "source": "OSV",
+        "status": "unavailable",
+        "advisories": []
+      },
+      "application_reachability": {
+        "status": "no_detected_path",
+        "coverage": "complete",
+        "limitations": [
+          "bounded_static_analysis"
+        ],
+        "paths": []
+      }
+    }
+  ],
+  "source_mode": "registry",
+  "coverage": "complete",
+  "application_source": {
+    "kind": "zip",
+    "manifest": "package.json"
+  }
+}

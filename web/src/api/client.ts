@@ -1,4 +1,7 @@
-import type { DemoCase, ErrorBody, RegistryScanRequest, ScanReport, SecurityMapping } from "./types";
+import type {
+  ApplicationSelection, DemoCase, ErrorBody, GitHubRevision, RegistryScanRequest, ScanReport,
+  SecurityMapping,
+} from "./types";
 
 import { apiBase } from "./origin";
 import { authClient, hosted } from "./session";
@@ -110,6 +113,34 @@ export async function runDemoScan(caseId: DemoCase, signal?: AbortSignal) {
 
 export async function runRegistryScan(input: RegistryScanRequest, signal?: AbortSignal) {
   return asReport(await request("/v1/registry-scans", post(input), signal, REGISTRY_TIMEOUT_MS));
+}
+
+async function applicationScan(path: string, init: RequestInit, signal?: AbortSignal) {
+  try {
+    return asReport(await request(path, init, signal, REGISTRY_TIMEOUT_MS));
+  } catch (error) {
+    // An older backend has no application endpoints and answers with a plain 404 or 405.
+    if (error instanceof ApiError && ["HTTP_404", "HTTP_405"].includes(error.code)) {
+      throw new ApiError("APPLICATION_DISABLED", error.message, error.status);
+    }
+    throw error;
+  }
+}
+
+export function runApplicationZipScan(
+  zip: Uint8Array<ArrayBuffer>, selection: ApplicationSelection, signal?: AbortSignal,
+) {
+  return applicationScan(
+    `/v1/application-scans/zip?${new URLSearchParams({ ...selection })}`,
+    { method: "POST", headers: { "Content-Type": "application/zip" }, body: zip },
+    signal,
+  );
+}
+
+export function runApplicationGitHubScan(
+  revision: GitHubRevision, selection: ApplicationSelection, signal?: AbortSignal,
+) {
+  return applicationScan("/v1/application-scans/github", post({ ...revision, ...selection }), signal);
 }
 
 export async function getScan(scanId: string, signal?: AbortSignal) {

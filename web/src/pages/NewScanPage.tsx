@@ -3,6 +3,7 @@ import { runDemoScan, runRegistryScan } from "../api/client";
 import type { DemoCase, Ecosystem, RegistryScanRequest } from "../api/types";
 import { Icon } from "../components/Icon";
 import { Loading, ScanFailed } from "../components/ScanStates";
+import { ScanModes } from "../components/ScanModes";
 import { ecosystemName } from "../lib/presentation";
 import { errorText } from "../lib/report";
 import { useScan } from "../lib/useScan";
@@ -19,7 +20,7 @@ type Fields = { ecosystem: Ecosystem; package: string; old: string; new: string 
 type FieldErrors = Partial<Record<keyof Fields, string>>;
 
 // Early hints only. The server makes the final decision about names and versions.
-const EXACT = {
+export const EXACT = {
   npm: /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/,
   pypi: /^v?\d[0-9A-Za-z.!+_-]*$/,
 };
@@ -108,6 +109,7 @@ export function NewScanPage() {
   return (
     <main className="wrap page">
       <h1 className="display">Should this update merge?</h1>
+      <ScanModes />
 
       {state.status === "failed" && (
         <section className="notice" role="alert">

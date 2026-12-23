@@ -73,6 +73,36 @@ export interface AdvisoryLookup {
   advisories: VulnerabilityAdvisory[];
 }
 
+export interface ApplicationLocation {
+  path: string;
+  line: number;
+}
+
+/** One static route from the user's application to new code in the package. */
+export interface ApplicationCallPath {
+  kind: "call" | "import";
+  consumer: ApplicationLocation;
+  /** Always matches the path and line of one item in DependencyReport.evidence */
+  affected: ApplicationLocation;
+  /** "<module>" means code that runs when the package is imported */
+  affected_function: string;
+}
+
+export interface ApplicationReachability {
+  status: "confirmed_static" | "no_detected_path" | "unknown" | "install";
+  coverage: Coverage;
+  limitations: ("bounded_static_analysis" | "unresolved_or_unparsed_source")[];
+  /** At most 20. Filled only when status is "confirmed_static". */
+  paths: ApplicationCallPath[];
+}
+
+export interface ApplicationSource {
+  kind: "zip" | "github";
+  manifest: string;
+  /** Present only for GitHub */
+  commit?: string;
+}
+
 export interface DependencyReport {
   dependency: DependencyChange;
   coverage: Coverage;
@@ -88,6 +118,8 @@ export interface DependencyReport {
   remediation?: string;
   explanation?: { summary: string; action: string; source: "template" };
   security_mappings?: SecurityMapping[];
+  /** Present only in application scans */
+  application_reachability?: ApplicationReachability;
   /** Omitted when the lookup was disabled or does not apply */
   advisory_lookup?: AdvisoryLookup;
 }
@@ -102,6 +134,8 @@ export interface ScanReport {
   dependencies: DependencyReport[];
   source_mode?: "registry";
   coverage?: Coverage;
+  /** Present only in application scans */
+  application_source?: ApplicationSource;
 }
 
 export type DemoCase = "clean" | "review" | "hook" | "hook_fixed";
@@ -112,6 +146,21 @@ export interface RegistryScanRequest {
   /** null means the package is newly added */
   old: string | null;
   new: string;
+}
+
+export interface ApplicationSelection {
+  ecosystem: Ecosystem;
+  package: string;
+  /** The version the application has installed */
+  old: string;
+  new: string;
+}
+
+export interface GitHubRevision {
+  owner: string;
+  repository: string;
+  /** Full 40-character commit SHA */
+  commit: string;
 }
 
 export interface ErrorBody {
