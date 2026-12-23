@@ -19,7 +19,7 @@ from chainproof.registry.extraction import ArchiveLimits, extract_artifact
 from chainproof.registry.http import RegistryHTTP
 from chainproof.registry.isolation import DockerAnalyzer
 from chainproof.schemas.models import ContractModel, DependencyChange, Ecosystem, ScanReport
-from chainproof.services.interfaces import ReportStore
+from chainproof.services.interfaces import IsolatedAnalyzer, ReportStore
 from chainproof.services.scan import ScanBundle, ScanError, ScanService, SourceSnapshot, scan_stage
 
 ManifestText = 2 * 1024 * 1024
@@ -119,7 +119,7 @@ class RegistryWorkflow:
         store: ReportStore | None,
         *,
         client: RegistryClient | None = None,
-        analyzer: DockerAnalyzer | None = None,
+        analyzer: IsolatedAnalyzer | None = None,
     ):
         self.client = (
             client
@@ -207,20 +207,25 @@ class RegistryWorkflow:
             release = self.client.release(change.ecosystem, change.package, version)
         with scan_stage(scan_id, "registry_download_verify"):
             artifact = self.client.acquire(release, archive, integrity, scan_id=scan_id)
+        packed = getattr(self.analyzer, "accepts_packed_snapshots", False) is True
         with scan_stage(scan_id, "extract"):
-            extract_artifact(archive, root, change.ecosystem, self.limits, package=release.name)
+            extract_artifact(
+                archive, root, change.ecosystem, self.limits, package=release.name, packed=packed
+            )
             archive.unlink()
-            root.chmod(0o755)
-            for directory, subdirs, files in os.walk(root):
-                for name in subdirs:
-                    (Path(directory) / name).chmod(0o755)
-                for name in files:
-                    (Path(directory) / name).chmod(0o644)
+            if not packed:
+                root.chmod(0o755)
+                for directory, subdirs, files in os.walk(root):
+                    for name in subdirs:
+                        (Path(directory) / name).chmod(0o755)
+                    for name in files:
+                        (Path(directory) / name).chmod(0o644)
         return SourceSnapshot(
             package_id=change.package_id,
             install_path=change.install_path,
             version=version,
             root=root,
+            packed=packed,
             artifact=artifact,
             metadata=release.provenance,
         )

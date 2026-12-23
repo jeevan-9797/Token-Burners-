@@ -6,6 +6,7 @@ on:
       - 'codex/registry-isolation-verify-*'
       - 'release/chainproof-final'
       - 'release/e2e-final-audit'
+      - 'deployment/vercel'
 
 permissions:
   contents: read

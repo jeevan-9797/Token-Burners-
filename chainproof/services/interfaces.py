@@ -1,18 +1,19 @@
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from chainproof.schemas.models import AnalyzerResult, DependencyChange, ScanReport
 
 
 @dataclass(frozen=True)
 class ArtifactPair:
-    """Dependency change with paths to unpacked artifact roots."""
+    """Dependency change with paths to extracted directories or validated ZIPs."""
 
     dependency: DependencyChange
     old_root: Path | None
     new_root: Path
+    packed: bool = False
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,21 @@ class Analyzer(Protocol):
     def analyze(
         self, pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
     ) -> AnalyzerResult: ...
+
+
+class IsolatedAnalyzer(Analyzer, Protocol):
+    def check_ready(self) -> None:
+        """Raise a typed error if the isolated runtime is unavailable."""
+        ...
+
+
+@runtime_checkable
+class PreparedAnalyzer(Analyzer, Protocol):
+    def prepare(
+        self, pair: ArtifactPair, app: ApplicationContext, metadata: AnalysisMetadata
+    ) -> Callable[[], AnalyzerResult]:
+        """Capture inputs while the workspace is open."""
+        ...
 
 
 class ReportStore(Protocol):

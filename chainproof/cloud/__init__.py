@@ -1,0 +1,1 @@
+"""Restricted cloud deployment adapters."""

@@ -1,0 +1,200 @@
+import io
+import os
+import re
+from dataclasses import replace
+from pathlib import Path
+from uuid import uuid4
+from zipfile import ZipFile
+
+import pytest
+from fastapi.testclient import TestClient
+
+psycopg = pytest.importorskip("psycopg")
+pytest.importorskip("vercel")
+
+from vercel.headers import HeadersContext, get_headers  # noqa: E402
+
+from chainproof.cloud.api import secured_app  # noqa: E402
+from chainproof.cloud.sandbox import VercelSandboxAnalyzer, pack_inputs  # noqa: E402
+from chainproof.cloud.sandbox_worker import unpack  # noqa: E402
+from chainproof.cloud.store import PostgresReportStore, current_owner  # noqa: E402
+from chainproof.schemas.models import AnalyzerResult, DependencyChange  # noqa: E402
+from chainproof.services.interfaces import (  # noqa: E402
+    AnalysisMetadata,
+    ApplicationContext,
+    ArtifactPair,
+)
+from chainproof.services.scan import ScanError, ScanService  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def artifact_pair(tmp_path):
+    source = tmp_path / "input"
+    source.mkdir()
+    (source / "package.json").write_text('{"name":"demo"}', encoding="utf-8")
+    return ArtifactPair(
+        DependencyChange.model_validate(
+            {
+                "ecosystem": "npm",
+                "package": "demo",
+                "old": None,
+                "new": "1.0.0",
+                "package_id": "npm:demo",
+                "install_path": "node_modules/demo",
+                "change": "added",
+            }
+        ),
+        None,
+        source,
+    )
+
+
+def test_bundle_paths_and_worker_unpack(tmp_path, artifact_pair):
+    archive = tmp_path / "input.zip"
+    archive.write_bytes(pack_inputs(artifact_pair, ApplicationContext()))
+    destination = tmp_path / "unpacked"
+    destination.mkdir()
+    unpack(archive, destination)
+    assert (destination / "new/package.json").read_text() == '{"name":"demo"}'
+    malicious = io.BytesIO()
+    with ZipFile(malicious, "w") as entries:
+        entries.writestr("new/../../escape", "marker")
+    archive.write_bytes(malicious.getvalue())
+    with pytest.raises((ValueError, ScanError)):
+        unpack(archive, destination)
+    assert not (tmp_path / "escape").exists()
+
+
+def test_prepared_sandbox_worker_no_longer_needs_snapshot_paths(artifact_pair, monkeypatch):
+    analyzer = VercelSandboxAnalyzer("snap_test")
+    captured = {}
+
+    def run(archive, payload):
+        with ZipFile(io.BytesIO(archive)) as entries:
+            captured["package"] = entries.read("new/package.json")
+
+    monkeypatch.setattr(analyzer, "_run", run)
+    work = analyzer.prepare(artifact_pair, ApplicationContext(), AnalysisMetadata())
+    (artifact_pair.new_root / "package.json").unlink()
+    work()
+    assert captured["package"] == b'{"name":"demo"}'
+
+
+def test_large_packed_snapshots_merge_without_a_directory_walk(tmp_path, artifact_pair):
+    snapshots = [tmp_path / name for name in ("old.zip", "new.zip")]
+    for root in snapshots:
+        with ZipFile(root, "w") as snapshot:
+            for index in range(1100):
+                snapshot.writestr(f"lib/member-{index}.js", "module.exports = 1;")
+    pair = replace(artifact_pair, old_root=snapshots[0], new_root=snapshots[1], packed=True)
+    with ZipFile(io.BytesIO(pack_inputs(pair, ApplicationContext()))) as bundle:
+        assert len(bundle.infolist()) == 2200
+        assert bundle.read("old/lib/member-0.js") == b"module.exports = 1;"
+        assert bundle.read("new/lib/member-1099.js") == b"module.exports = 1;"
+
+
+def test_prepared_worker_receives_request_context(artifact_pair, monkeypatch):
+    analyzer = VercelSandboxAnalyzer("snap_test")
+    received = []
+    result = AnalyzerResult.model_validate(
+        {
+            "coverage": "complete",
+            "reachability": "none",
+            "new_capabilities": [],
+            "evidence": [],
+            "factors": {"C": 0, "P": 0, "R": 0, "O": 0, "E": 0},
+        }
+    )
+
+    def run(archive, payload):
+        received.append(get_headers())
+        return result
+
+    monkeypatch.setattr(analyzer, "_run", run)
+    service = ScanService(analyzer, None)
+    try:
+        for headers in ({"x-vercel-oidc-token": "test-marker"}, None):
+            with HeadersContext(headers).use():
+                assert (
+                    service._analyze(artifact_pair, ApplicationContext(), AnalysisMetadata())
+                    == result
+                )
+    finally:
+        service.close()
+    assert received == [{"x-vercel-oidc-token": "test-marker"}, None]
+
+
+@pytest.fixture
+def cloud_db():
+    dsn = os.environ.get("CHAINPROOF_TEST_POSTGRES")
+    if not dsn:
+        pytest.skip("Requires the disposable PostgreSQL CI service")
+    assert re.match(r"postgresql://postgres:[^@]+@127\.0\.0\.1:\d+/chainproof_test$", dsn)
+    with psycopg.connect(dsn, autocommit=True) as admin:
+        admin.execute("create schema auth")
+        admin.execute("create table auth.users (id uuid primary key)")
+        admin.execute((ROOT / "deploy/supabase/001_chainproof.sql").read_text())
+        admin.execute("create role chainproof_test login password 'disposable_ci'")
+        admin.execute("grant chainproof_writer to chainproof_test")
+        owners = (uuid4(), uuid4(), uuid4())
+        for owner in owners:
+            admin.execute("insert into auth.users values (%s)", (owner,))
+        runtime = dsn.replace(re.search(r"//[^@]+@", dsn)[0], "//chainproof_test:disposable_ci@")
+        yield PostgresReportStore(runtime, sslmode="disable"), owners, admin
+        admin.execute("drop schema chainproof cascade")
+        admin.execute("drop schema auth cascade")
+        admin.execute("drop role chainproof_test")
+        admin.execute("drop role chainproof_writer")
+
+
+def test_real_database_ownership_downloads_quota_and_rls(cloud_db):
+    store, (alice, bob, carol), admin = cloud_db
+
+    def authenticate(value):
+        for name, owner in (("alice", alice), ("bob", bob)):
+            if value == "Bearer " + name:
+                return owner
+        raise ScanError("AUTH_REQUIRED", "Authentication required.")
+
+    with TestClient(
+        secured_app(store, authenticate, object(), ["https://dashboard.example"])
+    ) as client:
+        assert client.get("/v1/scans").status_code == 401
+        a, b = {"Authorization": "Bearer alice"}, {"Authorization": "Bearer bob"}
+        report = client.post("/v1/scans", json={"case_id": "hook"}, headers=a)
+        assert report.status_code == 201, report.text
+        assert report.json()["decision"] == "BLOCK"
+        path = f"/v1/scans/{report.json()['scan_id']}"
+        assert client.get(path, headers=b).status_code == 404
+        assert client.get("/v1/scans", headers=b).json() == []
+        for suffix in ("report.json", "report.sarif", "comment.md"):
+            assert client.get(f"{path}/{suffix}", headers=b).status_code == 404
+            authorized = client.get(f"{path}/{suffix}", headers=a)
+            assert authorized.status_code == 200
+            assert authorized.headers["cache-control"] == "no-store"
+        assert client.get(f"{path}/report.json", headers=a).json() == report.json()
+        rejected = client.post("/v1/scans", json={"case_id": "hook"}, headers=a)
+        assert rejected.status_code == 429 and rejected.json()["code"] == "SCAN_QUOTA"
+
+    # Verify RLS independently of the owner predicate in the application.
+    with admin.transaction():
+        admin.execute("set local role chainproof_writer")
+        admin.execute("select set_config('chainproof.owner', %s, true)", (str(bob),))
+        assert admin.execute("select scan_id from chainproof.reports").fetchall() == []
+
+    with TestClient(secured_app(store, authenticate, object(), [])) as restarted:
+        assert restarted.get(path, headers=a).json() == report.json()
+
+    admin.execute("delete from chainproof.scan_leases")
+    token = current_owner.set(alice)
+    try:
+        with store.reserve_scan():
+            current_owner.set(bob)
+            with store.reserve_scan():
+                current_owner.set(carol)
+                with pytest.raises(ScanError, match="quota"), store.reserve_scan():
+                    pytest.fail("A third concurrent reservation was admitted.")
+    finally:
+        current_owner.reset(token)

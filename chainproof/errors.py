@@ -15,6 +15,9 @@ logger = logging.getLogger(__name__)
 
 SCAN_ERROR_STATUSES = {
     "SCAN_NOT_FOUND": 404,
+    "AUTH_REQUIRED": 401,
+    "AUTH_UNAVAILABLE": 503,
+    "SCAN_QUOTA": 429,
     "UNKNOWN_CASE": 422,
     "INVALID_BUNDLE": 422,
     "INVALID_MANIFEST": 422,

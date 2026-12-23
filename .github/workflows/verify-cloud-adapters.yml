@@ -1,0 +1,35 @@
+name: Verify cloud adapters
+
+on:
+  push:
+    branches: ['deployment/vercel']
+
+permissions:
+  contents: read
+
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable_postgres
+          POSTGRES_DB: chainproof_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      CHAINPROOF_TEST_POSTGRES: postgresql://postgres:disposable_postgres@127.0.0.1:5432/chainproof_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: "0.13.7"
+      - run: uv sync --locked --extra cloud --python 3.11
+      - run: uv run --locked --extra cloud pytest -q -rs
+      - run: uv run --locked --extra cloud ruff check . && uv run --locked --extra cloud ruff format --check .

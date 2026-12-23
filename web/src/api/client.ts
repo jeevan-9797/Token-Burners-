@@ -1,6 +1,10 @@
 import type { DemoCase, ErrorBody, RegistryScanRequest, ScanReport, SecurityMapping } from "./types";
 
-const BASE = (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/+$/, "");
+import { apiBase } from "./origin";
+import { authClient, hosted } from "./session";
+
+const BASE = apiBase(import.meta.env.VITE_API_BASE_URL, import.meta.env.MODE === "vercel");
+export const apiConfigured = BASE !== null;
 const DEFAULT_TIMEOUT_MS = 30_000;
 // Registry scans download and analyze both versions before responding.
 const REGISTRY_TIMEOUT_MS = 120_000;
@@ -40,20 +44,34 @@ async function request(
   signal?: AbortSignal,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<unknown> {
+  const response = await apiResponse(path, init, signal, timeoutMs);
+  return response.json().catch(() => null);
+}
+
+async function apiResponse(
+  path: string,
+  init: RequestInit,
+  signal?: AbortSignal,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<Response> {
+  if (BASE === null) {
+    throw new ApiError("BACKEND_UNCONFIGURED", "The hosted scan service is not connected.", 0);
+  }
   const timeout = AbortSignal.timeout(timeoutMs);
   try {
+    const headers = new Headers(init.headers);
+    if (hosted) {
+      const token = (await authClient?.auth.getSession())?.data.session?.access_token;
+      if (!token) throw new ApiError("AUTH_REQUIRED", "Sign in to access ChainProof scans.", 401);
+      headers.set("Authorization", `Bearer ${token}`);
+    }
     const response = await fetch(BASE + path, {
       ...init,
+      headers,
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
-    const text = await response.text();
-    let body: unknown = null;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      // Handled below as an unexpected response.
-    }
     if (!response.ok) {
+      const body: unknown = await response.json().catch(() => null);
       const error = body as Partial<ErrorBody> | null;
       throw new ApiError(
         error?.code ?? `HTTP_${response.status}`,
@@ -63,7 +81,7 @@ async function request(
         error?.security_mappings ?? [],
       );
     }
-    return body;
+    return response;
   } catch (error) {
     if (error instanceof ApiError) throw error;
     // Cancelled by the caller: a newer request replaced this one. Ignore it in the UI.
@@ -110,6 +128,18 @@ export async function listScans(limit = 20, signal?: AbortSignal): Promise<ScanR
 export function downloadUrl(
   scanId: string,
   file: "report.json" | "report.sarif" | "comment.md",
-): string {
-  return `${BASE}/v1/scans/${encodeURIComponent(scanId)}/${file}`;
+): string | undefined {
+  return BASE === null ? undefined : `${BASE}/v1/scans/${encodeURIComponent(scanId)}/${file}`;
+}
+
+export async function downloadAuthenticatedReport(
+  scanId: string, file: "report.json" | "report.sarif" | "comment.md",
+) {
+  const response = await apiResponse(`/v1/scans/${encodeURIComponent(scanId)}/${file}`, {});
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

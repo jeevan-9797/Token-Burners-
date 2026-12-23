@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ApiError, downloadUrl, getScan, runDemoScan } from "../api/client";
+import { ApiError, downloadAuthenticatedReport, downloadUrl, getScan, runDemoScan } from "../api/client";
+import { hosted } from "../api/session";
 import type { ScanReport } from "../api/types";
 import { DependencySection } from "../components/DependencySection";
 import { Icon } from "../components/Icon";
@@ -21,6 +22,7 @@ function Report({ scanId }: { scanId: string }) {
   const [report, setReport] = useState<ScanReport | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [downloadError, setDownloadError] = useState("");
   const { state, start, cancel } = useScan();
   useTitle(report ? `${report.decision} report` : "Report");
 
@@ -138,9 +140,16 @@ function Report({ scanId }: { scanId: string }) {
         )}
 
         <section className="exports" aria-label="Downloads">
-          <a href={downloadUrl(scanId, "report.json")}>JSON</a>
-          <a href={downloadUrl(scanId, "report.sarif")}>SARIF</a>
-          <a href={downloadUrl(scanId, "comment.md")}>PR comment</a>
+          {([["report.json", "JSON"], ["report.sarif", "SARIF"], ["comment.md", "PR comment"]] as const)
+            .map(([file, label]) => hosted ? (
+              <button className="button small" type="button" key={file} onClick={() => {
+                setDownloadError("");
+                void downloadAuthenticatedReport(scanId, file).catch(() => {
+                  setDownloadError("The report could not be downloaded. Try again or sign in.");
+                });
+              }}>{label}</button>
+            ) : <a key={file} href={downloadUrl(scanId, file)}>{label}</a>)}
+          {downloadError && <p role="alert">{downloadError}</p>}
         </section>
         <footer className="note">
           Behavior risk (0–100) ranks review priority. It is not the probability of malware, and it is

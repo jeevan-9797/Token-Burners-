@@ -11,7 +11,7 @@ from chainproof.errors import register_error_handlers
 from chainproof.logging import configure_logging
 from chainproof.registry.workflow import RegistryWorkflow
 from chainproof.services.development import fixture_service
-from chainproof.services.interfaces import Analyzer, ReportStore
+from chainproof.services.interfaces import Analyzer, IsolatedAnalyzer, ReportStore
 from chainproof.services.runtime import real_service
 from chainproof.services.scan import CaseProvider
 
@@ -22,19 +22,20 @@ def create_app(
     settings: Settings | None = None,
     *,
     analyzer: Analyzer | None = None,
+    registry_analyzer: IsolatedAnalyzer | None = None,
     store: ReportStore | None = None,
     cases: CaseProvider | None = None,
 ) -> FastAPI:
     resolved_settings = settings if settings is not None else Settings()
     timeout = resolved_settings.analysis_timeout_seconds
     if resolved_settings.scan_mode == "fixture":
-        if analyzer is not None or store is not None or cases is not None:
+        if any(adapter is not None for adapter in (analyzer, registry_analyzer, store, cases)):
             raise ValueError("Use real mode to inject scan adapters.")
         service = fixture_service(timeout)
     else:
         service = real_service(resolved_settings, analyzer=analyzer, store=store, cases=cases)
     registry = (
-        RegistryWorkflow(resolved_settings, service.store)
+        RegistryWorkflow(resolved_settings, service.store, analyzer=registry_analyzer)
         if resolved_settings.registry_enabled and resolved_settings.scan_mode == "real"
         else None
     )
