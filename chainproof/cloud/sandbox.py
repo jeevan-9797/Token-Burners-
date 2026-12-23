@@ -2,6 +2,7 @@
 
 import io
 import json
+import logging
 import re
 import stat
 from collections.abc import Callable
@@ -9,7 +10,7 @@ from time import monotonic
 from zipfile import ZIP_STORED, ZipFile
 
 from pydantic import ValidationError
-from vercel.sandbox import NetworkPolicy, SandboxResources, SnapshotSource, sync
+from vercel.sandbox import NetworkPolicy, SandboxApiError, SandboxResources, SnapshotSource, sync
 
 from chainproof.cloud.sandbox_worker import BUNDLE_LIMIT, MEMBER_LIMIT
 from chainproof.registry.isolation import OUTPUT_LIMIT
@@ -17,6 +18,8 @@ from chainproof.registry.worker import INPUT_LIMIT
 from chainproof.schemas.models import AnalyzerResult, is_artifact_relative_path
 from chainproof.services.interfaces import AnalysisMetadata, ApplicationContext, ArtifactPair
 from chainproof.services.scan import ScanError
+
+logger = logging.getLogger(__name__)
 
 
 def pack_inputs(pair: ArtifactPair, app: ApplicationContext) -> bytes:
@@ -115,7 +118,12 @@ class VercelSandboxAnalyzer:
                 )
         except TimeoutError:
             raise ScanError("ANALYSIS_TIMEOUT", "The Sandbox analyzer timed out.") from None
-        except Exception:
+        except Exception as exc:
+            status = exc.status_code if isinstance(exc, SandboxApiError) else None
+            logger.warning(
+                "sandbox_request_failed",
+                extra={"error_type": type(exc).__name__, "provider_status": status},
+            )
             raise ScanError(
                 "ANALYZER_UNAVAILABLE", "The Sandbox analyzer is unavailable."
             ) from None

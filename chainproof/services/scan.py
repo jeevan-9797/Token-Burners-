@@ -4,6 +4,7 @@ import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import AbstractContextManager, ExitStack, contextmanager
+from contextvars import copy_context
 from functools import partial
 from pathlib import Path
 from threading import BoundedSemaphore
@@ -329,7 +330,7 @@ class ScanService:
             self._slots.release()
             raise
         try:
-            future = self._executor.submit(run)
+            future = self._executor.submit(copy_context().run, run)
         except RuntimeError:
             self._slots.release()
             raise ScanError("ANALYZER_UNAVAILABLE", "The analyzer is shutting down.") from None

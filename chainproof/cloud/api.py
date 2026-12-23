@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import Response
+from vercel.headers import HeadersContext
 
 from chainproof.cloud.auth import SupabaseAuth
 from chainproof.cloud.sandbox import VercelSandboxAnalyzer
@@ -80,7 +81,9 @@ def secured_app(
             )
         token = current_owner.set(owner)
         try:
-            response = await call_next(request)
+            oidc_token = request.headers.get("x-vercel-oidc-token")
+            with HeadersContext({"x-vercel-oidc-token": oidc_token} if oidc_token else None).use():
+                response = await call_next(request)
             response.headers["Cache-Control"] = "no-store"
             return response
         finally:

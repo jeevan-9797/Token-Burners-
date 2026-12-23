@@ -11,17 +11,19 @@ from fastapi.testclient import TestClient
 psycopg = pytest.importorskip("psycopg")
 pytest.importorskip("vercel")
 
+from vercel.headers import HeadersContext, get_headers  # noqa: E402
+
 from chainproof.cloud.api import secured_app  # noqa: E402
 from chainproof.cloud.sandbox import VercelSandboxAnalyzer, pack_inputs  # noqa: E402
 from chainproof.cloud.sandbox_worker import unpack  # noqa: E402
 from chainproof.cloud.store import PostgresReportStore, current_owner  # noqa: E402
-from chainproof.schemas.models import DependencyChange  # noqa: E402
+from chainproof.schemas.models import AnalyzerResult, DependencyChange  # noqa: E402
 from chainproof.services.interfaces import (  # noqa: E402
     AnalysisMetadata,
     ApplicationContext,
     ArtifactPair,
 )
-from chainproof.services.scan import ScanError  # noqa: E402
+from chainproof.services.scan import ScanError, ScanService  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -77,6 +79,37 @@ def test_prepared_sandbox_worker_no_longer_needs_snapshot_paths(artifact_pair, m
     (artifact_pair.new_root / "package.json").unlink()
     work()
     assert captured["package"] == b'{"name":"demo"}'
+
+
+def test_prepared_worker_receives_request_context(artifact_pair, monkeypatch):
+    analyzer = VercelSandboxAnalyzer("snap_test")
+    received = []
+    result = AnalyzerResult.model_validate(
+        {
+            "coverage": "complete",
+            "reachability": "none",
+            "new_capabilities": [],
+            "evidence": [],
+            "factors": {"C": 0, "P": 0, "R": 0, "O": 0, "E": 0},
+        }
+    )
+
+    def run(archive, payload):
+        received.append(get_headers())
+        return result
+
+    monkeypatch.setattr(analyzer, "_run", run)
+    service = ScanService(analyzer, None)
+    try:
+        for headers in ({"x-vercel-oidc-token": "test-marker"}, None):
+            with HeadersContext(headers).use():
+                assert (
+                    service._analyze(artifact_pair, ApplicationContext(), AnalysisMetadata())
+                    == result
+                )
+    finally:
+        service.close()
+    assert received == [{"x-vercel-oidc-token": "test-marker"}, None]
 
 
 @pytest.fixture
