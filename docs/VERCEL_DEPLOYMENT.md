@@ -1,6 +1,6 @@
 # ChainProof Vercel preview
 
-The deployment branch starts at the normal merge of [audit PR #1](https://github.com/jeevan-9797/Token-Burners-/pull/1). The dedicated Vercel project is `innovators23/chainproof-token-burners` on Hobby. Keep Vercel Authentication enabled and deploy to Preview. Leave `VITE_API_BASE_URL` unset until an authenticated HTTPS backend is available. The preview renders the real benchmark from the repository and an explicit disconnected state for scans.
+The deployment branch starts at the normal merge of [audit PR #1](https://github.com/jeevan-9797/Token-Burners-/pull/1). The dedicated Vercel project is `innovators23/chainproof-token-burners` on Hobby. The [protected staged dashboard](https://chainproof-token-burners-fjwzh9bl0-innovators23.vercel.app) is built from commit `05fcd943a2a8c093ab91da0ae114f42390f41d84`. Vercel Authentication is enabled and the build has no production alias. Leave `VITE_API_BASE_URL` unset until an authenticated HTTPS backend is available. The staged dashboard renders the real benchmark and an explicit disconnected state for scans.
 
 ## Build
 
@@ -13,7 +13,7 @@ npm --prefix web run build:vercel
 
 The Vercel build accepts an explicit HTTPS DNS origin as the browser API URL. A missing or invalid origin never falls back to the viewer's local API. Put database credentials, service role keys, Sandbox credentials, signing keys and connection strings in server-side secret storage only.
 
-Vercel requires the first deployment on a new project to target Production. For a first staged test, obtain approval, confirm Vercel Authentication, then deploy with `--prod --skip-domain`. That flag leaves production aliases unassigned. Use the protected unique URL to test the build. Promotion remains gated on the complete product and security checks. [Vercel staging workflow](https://vercel.com/docs/deployments/environments)
+Vercel required the first deployment to target its Production environment. The approved first build used `--prod --skip-domain`, which left production aliases unassigned. Use the protected unique URL for testing. Promotion requires live backend, worker, authorization, and persistence checks. [Vercel staging workflow](https://vercel.com/docs/deployments/environments)
 
 ## Account steps for the full service
 
