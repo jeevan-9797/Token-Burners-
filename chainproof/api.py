@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request
@@ -41,8 +42,9 @@ async def health() -> HealthResponse:
     response_model=ScanReport,
     responses={504: {"model": ErrorResponse, "description": "Analyzer deadline exceeded"}},
 )
-def create_scan(request: ScanRequest, service: Service) -> ScanReport:
-    return service.scan_case(request.case_id)
+def create_scan(request: ScanRequest, http_request: Request, service: Service) -> ScanReport:
+    with getattr(http_request.app.state, "reserve_scan", nullcontext)():
+        return service.scan_case(request.case_id)
 
 
 @registry_router.post(
@@ -66,7 +68,8 @@ def create_registry_scan(comparison: RegistryComparison, request: Request) -> Sc
     workflow = request.app.state.registry_workflow
     if workflow is None:
         raise ScanError("REGISTRY_DISABLED", "Registry scans are disabled.")
-    return workflow.scan(comparison.bundle())
+    with getattr(request.app.state, "reserve_scan", nullcontext)():
+        return workflow.scan(comparison.bundle())
 
 
 @scans_router.get("", response_model=list[ScanReport])

@@ -1,5 +1,6 @@
 export function apiBase(value: string | undefined, hosted: boolean): string | null {
   if (!hosted) return (value ?? "http://localhost:8000").replace(/\/+$/, "");
+  if (value === "same-origin") return "";
   if (!value) return null;
   try {
     const url = new URL(value);

@@ -19,6 +19,12 @@ dependencies = [
 [project.scripts]
 chainproof = "chainproof.cli:main"
 
+[project.optional-dependencies]
+cloud = [
+    "psycopg[binary]>=3.2,<4",
+    "vercel>=0.10,<1",
+]
+
 [dependency-groups]
 dev = [
     "httpx2>=2,<3",
