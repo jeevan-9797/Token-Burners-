@@ -142,9 +142,19 @@ class RegistryWorkflow:
         self.limits = ArchiveLimits(total_bytes=settings.registry_extracted_bytes)
         self.max_dependencies = settings.registry_max_dependencies
         self.slots = BoundedSemaphore(settings.registry_concurrency)
+        self.application_slots = BoundedSemaphore(settings.registry_concurrency)
 
     def close(self) -> None:
         self.service.close()
+
+    @contextmanager
+    def application_slot(self):
+        if not self.application_slots.acquire(blocking=False):
+            raise ScanError("REGISTRY_BUSY", "The application scan concurrency limit is reached.")
+        try:
+            yield
+        finally:
+            self.application_slots.release()
 
     def scan(self, bundle: ScanBundle) -> ScanReport:
         if self.service.store is None:

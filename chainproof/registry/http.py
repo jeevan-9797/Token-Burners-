@@ -106,9 +106,17 @@ class RegistryHTTP:
                     timer.cancel()
                     connection.close()
 
-    def get(self, url: str, hosts: frozenset[str], sink: BinaryIO, limit: int) -> str:
+    def get(
+        self,
+        url: str,
+        hosts: frozenset[str],
+        sink: BinaryIO,
+        limit: int,
+        *,
+        allow_redirects: bool = True,
+    ) -> str:
         """Stream one resource into a seekable sink, returning the final approved host."""
-        return self._read_url(url, hosts, sink, limit)
+        return self._read_url(url, hosts, sink, limit, allow_redirects=allow_redirects)
 
     def post_json(
         self, url: str, hosts: frozenset[str], sink: BinaryIO, limit: int, body: bytes
@@ -123,6 +131,7 @@ class RegistryHTTP:
         limit: int,
         *,
         body: bytes | None = None,
+        allow_redirects: bool = True,
     ) -> str:
         for attempt in range(self.retries + 1):
             sink.seek(0)
@@ -139,9 +148,10 @@ class RegistryHTTP:
                     )
                     with stream as (response, sock):
                         if response.status in REDIRECTS:
-                            if body is not None:
+                            if body is not None or not allow_redirects:
                                 raise ScanError(
-                                    "UNSAFE_REGISTRY_URL", "JSON POST redirects are disabled."
+                                    "UNSAFE_REGISTRY_URL",
+                                    "Redirects are disabled for this request.",
                                 )
                             location = response.getheader("Location")
                             if not location or any(ord(char) <= 32 for char in location):

@@ -34,8 +34,15 @@ Only an exact 40-character lowercase Git commit SHA and a public repository are 
 the same archive limits as ZIP. Both endpoints require a root npm package-lock.json with a direct
 installed version, an exact package.json dependency, a root requirements.txt pin, or an exact
 PEP 621 pyproject.toml dependency. The selected old version must match the detected installed/pinned
-version. No dependency is installed to resolve a range. Monorepos should ZIP the selected project
-root.
+version. npm lockfile versions 2 and 3 are supported. If the selected lock entry supplies integrity,
+the old registry artifact must also match that digest. Python pins must be unconditional and
+conflicting exact pins are rejected. Monorepos should ZIP the selected project root.
+
+The scanner skips dotfiles, generated dependency trees, common secret filenames and unsupported
+file types. Keep sensitive material outside the archive. Names must use ASCII letters, numbers,
+underscore, dot, hyphen, @ or +. Paths are limited to 200 characters and 16 components. The ZIP
+upload has an eight-second read deadline and the archive processing deadline is four seconds.
+GitHub imports use anonymous requests and may be rate-limited.
 
 ## Responses
 

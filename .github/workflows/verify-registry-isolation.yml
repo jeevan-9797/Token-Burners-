@@ -7,6 +7,7 @@ on:
       - 'release/chainproof-final'
       - 'release/e2e-final-audit'
       - 'deployment/vercel'
+      - 'feat/app-aware-backend'
 
 permissions:
   contents: read

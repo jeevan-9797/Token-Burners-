@@ -165,6 +165,7 @@ class DockerAnalyzer:
                 "dependency": pair.dependency.model_dump(mode="json"),
                 "has_old": pair.old_root is not None,
                 "has_app": app.root is not None,
+                "application_reachability": app.report_reachability,
                 "old_metadata": metadata.old,
                 "new_metadata": metadata.new,
             }

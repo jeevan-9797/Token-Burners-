@@ -13,3 +13,18 @@
   database schema change. Do not store or expose uploaded source.
 
 The integration branch requires review before production deployment.
+
+## Local verification
+
+```sh
+uv sync --locked --extra cloud
+docker build -f Dockerfile.analyzer -t chainproof-analyzer:local .
+uv run --locked python scripts/verify_registry_isolation.py --out out/phase-11
+uv run --locked --extra cloud pytest
+```
+
+To start the local API, use the repository's SQLite settings with
+`CHAINPROOF_SCAN_MODE=real` and `CHAINPROOF_REGISTRY_ENABLED=true`, then run
+`uv run --locked uvicorn chainproof.main:app --host 127.0.0.1 --port 8000`.
+For cloud integration, build a fresh Sandbox snapshot from the reviewed feature commit and configure
+its ID in the integration environment. Old workers can still handle package-only scans.
