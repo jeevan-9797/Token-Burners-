@@ -138,3 +138,13 @@ test("states a missing application result instead of hiding it", async () => {
   open("/scans/x", () => json(report));
   expect(await screen.findByText(/does not include an application result/)).toBeTruthy();
 });
+
+test("keeps the headline to one sentence when the summary lists files and reach", async () => {
+  const report = structuredClone(paths);
+  report.dependencies[0]!.explanation.summary =
+    "This update introduces process launch capability (call: index.js:17; lib/a.js:3; e1, e2). " +
+    "Static call path confirmed from application code (3 path(s)).";
+  open("/scans/x", () => json(report));
+  const heading = await screen.findByText("This update introduces process launch capability.");
+  expect(heading.tagName).toBe("H1");
+});

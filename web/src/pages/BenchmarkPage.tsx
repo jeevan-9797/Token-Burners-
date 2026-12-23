@@ -1,3 +1,4 @@
+import { useState } from "react";
 import data from "../../../benchmarks/risk_model_results.json";
 import type { FactorKey } from "../api/types";
 import { useTitle } from "../lib/useTitle";
@@ -46,13 +47,71 @@ function missReason(item: (typeof data.cases)[number]): string {
   return parts.join("; ");
 }
 
+type Outcome = "caught" | "missed" | "clear" | "false-alarm";
+const OUTCOMES: Record<Outcome, string> = {
+  caught: "Needed a review, and got one",
+  missed: "Needed a review, but was missed",
+  clear: "Harmless, and left alone",
+  "false-alarm": "Harmless, but flagged",
+};
+
+function outcome({ expected_review, observed_review }: (typeof data.cases)[number]): Outcome {
+  if (expected_review) return observed_review ? "caught" : "missed";
+  return observed_review ? "false-alarm" : "clear";
+}
+
+const ORDER = Object.keys(OUTCOMES);
+const CASES = [...data.cases].sort(
+  (a, b) => ORDER.indexOf(outcome(a)) - ORDER.indexOf(outcome(b)),
+);
+
+/** Every benchmark case as one square. Pick one to see what happened. */
+function CaseField() {
+  const [index, setIndex] = useState(() => CASES.findIndex((item) => outcome(item) === "missed"));
+  const item = CASES[index]!;
+  return (
+    <div className="case-field">
+      <div role="group" aria-label="Benchmark cases">
+        {CASES.map((entry, position) => (
+          <button
+            key={entry.id}
+            type="button"
+            className={outcome(entry)}
+            aria-label={`${entry.id}: ${OUTCOMES[outcome(entry)]}`}
+            aria-pressed={position === index}
+            onClick={() => setIndex(position)}
+            onPointerEnter={() => setIndex(position)}
+          />
+        ))}
+      </div>
+      <p aria-live="polite">
+        <strong>{OUTCOMES[outcome(item)]}</strong>
+        <span>
+          Case {item.id.replaceAll("-", " ")}, scored {item.report.score} of 100
+        </span>
+      </p>
+      <ul>
+        {(["caught", "missed", "clear"] as const).map((kind) => (
+          <li key={kind}>
+            <i className={kind} aria-hidden="true" />
+            {CASES.filter((entry) => outcome(entry) === kind).length}{" "}
+            {{ caught: "caught", missed: "missed", clear: "left alone" }[kind]}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Displays the same committed results that the backend reproducibility test checks. */
 export function BenchmarkPage() {
   useTitle("Benchmark");
   return (
     <main className="wrap page">
       <h1 className="display">Benchmark</h1>
-      <section className="ruled">
+      <section className="benchmark-top">
+        <CaseField />
+        <div>
         <p className="headline">
           ChainProof caught {review.confusion.tp} of {review.positive_labels} updates that needed a
           human review.
@@ -61,6 +120,7 @@ export function BenchmarkPage() {
           Measured on {data.dataset.sample_count} small examples written by our team. This is not
           real-world malware accuracy.
         </p>
+        </div>
       </section>
 
       <section aria-label="Results">

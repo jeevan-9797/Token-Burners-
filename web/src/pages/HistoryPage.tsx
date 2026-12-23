@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { listScans, type ApiError } from "../api/client";
-import type { ScanReport } from "../api/types";
+import type { Decision, ScanReport } from "../api/types";
 import { Icon } from "../components/Icon";
 import { advisoryCount, countText } from "../lib/advisories";
 import { Loading } from "../components/ScanStates";
@@ -10,6 +10,7 @@ import { errorText } from "../lib/report";
 import { useTitle } from "../lib/useTitle";
 
 const LIMIT = 50;
+const FILTER_NAMES = { BLOCK: "Blocked", WARN: "Warned", ALLOW: "Allowed" } as const;
 
 function Row({ scan }: { scan: ScanReport }) {
   const [first, ...rest] = scan.dependencies;
@@ -56,6 +57,7 @@ export function HistoryPage() {
   const [scans, setScans] = useState<ScanReport[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [verdict, setVerdict] = useState<Decision | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -93,6 +95,23 @@ export function HistoryPage() {
       )}
       {scans && scans.length > 0 && (
         <>
+          <div className="filters" role="group" aria-label="Filter by verdict">
+            {([null, "BLOCK", "WARN", "ALLOW"] as const).map((value) => {
+              const count = value ? scans.filter((scan) => scan.decision === value).length : scans.length;
+              return (
+                <button
+                  key={value ?? "all"}
+                  type="button"
+                  className="button"
+                  aria-pressed={verdict === value}
+                  disabled={count === 0}
+                  onClick={() => setVerdict(value)}
+                >
+                  {value ? FILTER_NAMES[value] : "All"} <span>{count}</span>
+                </button>
+              );
+            })}
+          </div>
           <table className="history">
             <thead>
               <tr>
@@ -107,7 +126,7 @@ export function HistoryPage() {
               </tr>
             </thead>
             <tbody>
-              {scans.map((scan) => (
+              {scans.filter((scan) => !verdict || scan.decision === verdict).map((scan) => (
                 <Row key={scan.scan_id} scan={scan} />
               ))}
             </tbody>

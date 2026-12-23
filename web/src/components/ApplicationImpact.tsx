@@ -99,7 +99,7 @@ export function ApplicationImpact({ report }: { report: DependencyReport }) {
   const reach = report.application_reachability;
   if (!reach) {
     return (
-      <section className="ruled" aria-label="Reach in your application">
+      <section id="reach" className="ruled" aria-label="Reach in your application">
         <h2>Reach in your application</h2>
         <p className="with-icon warn-icon reach-missing">
           <Icon name="alert" /> This report does not include an application result.
@@ -114,7 +114,7 @@ export function ApplicationImpact({ report }: { report: DependencyReport }) {
   const path = paths[selected];
 
   return (
-    <section className="ruled reach" aria-label="Reach in your application">
+    <section id="reach" className="ruled reach" aria-label="Reach in your application">
       <h2>Reach in your application</h2>
       <div className={`reach-status ${status}`}>
         <p className={`with-icon ${tone}`}>

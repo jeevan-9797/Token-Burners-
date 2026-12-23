@@ -79,7 +79,7 @@ function Group({ title, mappings }: { title: string; mappings: SecurityMapping[]
 export function SecurityStandards({ mappings }: { mappings: SecurityMapping[] }) {
   const frameworks = [...new Set(mappings.map((item) => item.framework))];
   return (
-    <section className="ruled" aria-label="Security standards">
+    <section id="standards" className="ruled" aria-label="Security standards">
       <h2>Security standards</h2>
       <p className="muted section-lead">
         Published guidance that this report relates to. This is not a certification or a compliance

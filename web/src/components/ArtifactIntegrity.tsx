@@ -16,7 +16,7 @@ function role({ version }: Artifact, { dependency }: DependencyReport): string {
 export function ArtifactIntegrity({ report }: { report: DependencyReport }) {
   const artifacts = report.artifacts ?? [];
   return (
-    <section className="ruled" aria-label="Package file integrity">
+    <section id="integrity" className="ruled" aria-label="Package file integrity">
       <h2>Package file integrity</h2>
       {artifacts.length === 0 ? (
         <p className="with-icon warn-icon artifact-missing">
