@@ -3,10 +3,13 @@
 import json
 import os
 from argparse import ArgumentParser
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
+from zipfile import ZIP_DEFLATED, ZipFile
 
+from chainproof.application import scan_application
 from chainproof.cloud.sandbox import VercelSandboxAnalyzer
 from chainproof.config import Settings
 from chainproof.registry.workflow import RegistryComparison, RegistryWorkflow
@@ -22,6 +25,7 @@ CASES = (
 def main() -> None:
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--package", choices=[case[1] for case in CASES])
+    parser.add_argument("--application", action="store_true", help="Analyze a consumer ZIP.")
     args = parser.parse_args()
     executor = VercelSandboxAnalyzer(os.environ["CHAINPROOF_CLOUD_SANDBOX_SNAPSHOT_ID"])
     with TemporaryDirectory(prefix="chainproof-cloud-verify-") as temporary:
@@ -43,12 +47,29 @@ def main() -> None:
                     continue
                 case = RegistryComparison(ecosystem=ecosystem, package=package, old=old, new=new)
                 started = perf_counter()
-                report = workflow.scan(case.bundle())
+                if args.application:
+                    archive = BytesIO()
+                    with ZipFile(archive, "w", ZIP_DEFLATED) as entries:
+                        if ecosystem == "npm":
+                            entries.writestr(
+                                "package.json", json.dumps({"dependencies": {package: old}})
+                            )
+                            entries.writestr("app.js", f'import lib from "{package}";\nlib(42);')
+                        else:
+                            entries.writestr("requirements.txt", f"{package}=={old}\n")
+                            entries.writestr(
+                                "app.py", f"import {package}\n{package}.text_type(42)\n"
+                            )
+                    report = scan_application(workflow, case, archive.getvalue())
+                else:
+                    report = workflow.scan(case.bundle())
                 (dependency,) = report.dependencies
                 assert report.source_mode == "registry"
                 assert dependency.artifacts and all(
                     record.integrity == "verified" for record in dependency.artifacts
                 )
+                if args.application:
+                    assert report.application_source and dependency.application_reachability
                 assert store.get(report.scan_id) == report
                 print(
                     json.dumps(

@@ -18,7 +18,10 @@ def analyze_inputs(data: bytes, root: Path = ROOT) -> str:
     payload = json.loads(data)
     dependency = DependencyChange.model_validate(payload["dependency"])
     old_root = root / "old" if payload["has_old"] else None
-    app = ApplicationContext(root / "app" if payload["has_app"] else None)
+    app = ApplicationContext(
+        root / "app" if payload["has_app"] else None,
+        report_reachability=payload.get("application_reachability") is True,
+    )
     metadata = AnalysisMetadata(
         payload["old_metadata"], payload["new_metadata"], registry_only=True
     )

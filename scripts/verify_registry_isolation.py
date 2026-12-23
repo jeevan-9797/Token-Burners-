@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 from unittest.mock import patch
 from uuid import uuid4
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
@@ -226,6 +227,43 @@ def verify_comparisons(root: Path, output: Path, image: str) -> dict:
                 artifact = client.get(f"{path}/{name}")
                 assert artifact.status_code == 200
                 (api_output / name).write_bytes(artifact.content)
+
+            manifest = "package.json" if ecosystem == "npm" else "requirements.txt"
+            app_source = (
+                ("app.js", f'import isNumber from "{package}";\nisNumber(42);\n')
+                if ecosystem == "npm"
+                else ("app.py", f"import {package}\n{package}.text_type(42)\n")
+            )
+            zip_buffer = io.BytesIO()
+            with ZipFile(zip_buffer, "w", ZIP_DEFLATED) as entries:
+                entries.writestr(
+                    manifest,
+                    json.dumps({"dependencies": {package: old}})
+                    if ecosystem == "npm"
+                    else f"{package}=={old}\n",
+                )
+                entries.writestr(*app_source)
+            response = client.post(
+                "/v1/application-scans/zip",
+                params={"ecosystem": ecosystem, "package": package, "old": old, "new": new},
+                content=zip_buffer.getvalue(),
+                headers={"Content-Type": "application/zip"},
+            )
+            assert response.status_code == 201, response.text
+            application_report = response.json()
+            Draft202012Validator(report_schema).validate(application_report)
+            assert application_report["application_source"] == {"kind": "zip", "manifest": manifest}
+            (application_dependency,) = application_report["dependencies"]
+            assert application_dependency["artifacts"] == dependency["artifacts"]
+            assert application_dependency["application_reachability"]["status"] in {
+                "no_detected_path",
+                "unknown",
+            }
+            assert (
+                client.get(f"/v1/scans/{application_report['scan_id']}/report.json").json()
+                == application_report
+            )
+            (case / "application-report.json").write_bytes(response.content)
 
             base, head = root / f"{ecosystem}-base", root / f"{ecosystem}-head"
             write_manifest(base, ecosystem, package, old)

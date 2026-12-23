@@ -20,6 +20,15 @@ class ReachabilityResult:
     score: int
     force_partial: bool = False
     call_traces: dict[tuple[str, str, int], str] = field(default_factory=dict)
+    locations: tuple["StaticPath", ...] = ()
+
+
+@dataclass(frozen=True)
+class StaticPath:
+    consumer_file: str
+    consumer_line: int
+    finding: Finding
+    is_import: bool = False
 
 
 def _split_package_specifier(specifier: str, target_package: str) -> tuple[bool, str]:
@@ -214,6 +223,7 @@ def analyze_npm_reachability(
     new_js: SnapshotParseResult,
     diff: SnapshotDiffResult,
     app_root: Path | None,
+    application_aware: bool = False,
 ) -> ReachabilityResult:
     """Determine npm reachability (`install`, `call`, `import`, `none`, `unknown`) and R."""
     if diff.hook_diffs:
@@ -223,7 +233,7 @@ def analyze_npm_reachability(
         d.finding for d in (*diff.capability_diffs, *diff.encoded_diffs, *diff.paired_eval_diffs)
     ]
 
-    if not new_code_findings:
+    if not new_code_findings and not application_aware:
         if new_manifest.malformed or new_manifest.missing or new_js.parse_errors:
             return ReachabilityResult(
                 reachability=Reachability.UNKNOWN, score=0, force_partial=True
@@ -242,6 +252,10 @@ def analyze_npm_reachability(
         or new_js.has_dynamic_import
         or bool(new_js.parse_errors)
     )
+    if not new_code_findings and application_aware:
+        if has_unresolved_dynamic or new_manifest.malformed or new_manifest.missing:
+            return ReachabilityResult(Reachability.UNKNOWN, 0, force_partial=True)
+        return ReachabilityResult(Reachability.NONE, 0)
 
     # Index new findings by `(file, enclosing_symbol)`.
     findings_by_sym: dict[tuple[str, str], list[Finding]] = {}
@@ -250,6 +264,7 @@ def analyze_npm_reachability(
 
     imported_package = False
     call_traces: dict[tuple[str, str, int], str] = {}
+    locations: dict[tuple[str, str, int], StaticPath] = {}
 
     for cmod in consumer_js.modules.values():
         local_bindings: dict[str, tuple[str, str]] = {}
@@ -270,6 +285,7 @@ def analyze_npm_reachability(
                         call_traces.setdefault(
                             key, f"{cmod.file} -> <module> -> {_target_label(finding)}"
                         )
+                        locations.setdefault(key, StaticPath(cmod.file, imp.line, finding, True))
 
         for dcall in cmod.direct_package_calls:
             matches, subpath = _split_package_specifier(dcall.specifier, package_name)
@@ -286,6 +302,7 @@ def analyze_npm_reachability(
                             key,
                             f"{cmod.file} -> {dcall.exported_name} -> {_target_label(finding)}",
                         )
+                        locations[key] = StaticPath(cmod.file, dcall.line, finding)
 
         for sym_call in cmod.calls:
             binding = local_bindings.get(sym_call.callee_base)
@@ -311,13 +328,19 @@ def analyze_npm_reachability(
                             key,
                             f"{cmod.file} -> {exported_name} -> {_target_label(finding)}",
                         )
+                        locations[key] = StaticPath(cmod.file, sym_call.line, finding)
 
     if call_traces:
         return ReachabilityResult(
             reachability=Reachability.CALL,
             score=100,
-            force_partial=bool(consumer_js.parse_errors or new_js.parse_errors),
+            force_partial=(
+                has_unresolved_dynamic
+                if application_aware
+                else bool(consumer_js.parse_errors or new_js.parse_errors)
+            ),
             call_traces=call_traces,
+            locations=tuple(locations.values()),
         )
 
     if has_unresolved_dynamic:
@@ -496,6 +519,7 @@ def analyze_pypi_reachability(
     new_py: SnapshotParseResult,
     diff: SnapshotDiffResult,
     app_root: Path | None,
+    application_aware: bool = False,
 ) -> ReachabilityResult:
     """Determine PyPI reachability (`install`, `call`, `import`, `none`, `unknown`) and R."""
     if diff.hook_diffs:
@@ -505,7 +529,7 @@ def analyze_pypi_reachability(
         d.finding for d in (*diff.capability_diffs, *diff.encoded_diffs, *diff.paired_eval_diffs)
     ]
 
-    if not new_code_findings:
+    if not new_code_findings and not application_aware:
         if new_manifest.malformed or new_py.parse_errors:
             return ReachabilityResult(
                 reachability=Reachability.UNKNOWN, score=0, force_partial=True
@@ -526,6 +550,10 @@ def analyze_pypi_reachability(
         or pkg_has_eval
         or bool(new_py.parse_errors)
     )
+    if not new_code_findings and application_aware:
+        if has_unresolved_dynamic or new_manifest.malformed or new_manifest.missing:
+            return ReachabilityResult(Reachability.UNKNOWN, 0, force_partial=True)
+        return ReachabilityResult(Reachability.NONE, 0)
 
     norm_pkg = normalize_pypi_module_name(package_name)
     findings_by_sym: dict[tuple[str, str], list[Finding]] = {}
@@ -534,6 +562,7 @@ def analyze_pypi_reachability(
 
     imported_package = False
     call_traces: dict[tuple[str, str, int], str] = {}
+    locations: dict[tuple[str, str, int], StaticPath] = {}
 
     for cmod in consumer_py.modules.values():
         local_bindings: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
@@ -555,6 +584,7 @@ def analyze_pypi_reachability(
                             key,
                             f"{cmod.file} -> {mod_label}.<module> -> {_target_label(finding)}",
                         )
+                        locations.setdefault(key, StaticPath(cmod.file, imp.line, finding, True))
 
         for sym_call in cmod.calls:
             bindings = local_bindings.get(sym_call.callee_base)
@@ -598,13 +628,19 @@ def analyze_pypi_reachability(
                                     key,
                                     f"{cmod.file} -> {trace_sym} -> {_target_label(finding)}",
                                 )
+                                locations[key] = StaticPath(cmod.file, sym_call.line, finding)
 
     if call_traces:
         return ReachabilityResult(
             reachability=Reachability.CALL,
             score=100,
-            force_partial=bool(consumer_py.parse_errors or new_py.parse_errors),
+            force_partial=(
+                has_unresolved_dynamic
+                if application_aware
+                else bool(consumer_py.parse_errors or new_py.parse_errors)
+            ),
             call_traces=call_traces,
+            locations=tuple(locations.values()),
         )
 
     if has_unresolved_dynamic:

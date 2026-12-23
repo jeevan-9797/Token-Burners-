@@ -32,6 +32,144 @@
       "title": "AdvisoryLookup",
       "type": "object"
     },
+    "ApplicationCallPath": {
+      "additionalProperties": false,
+      "properties": {
+        "affected": {
+          "$ref": "#/$defs/ApplicationLocation"
+        },
+        "affected_function": {
+          "pattern": "^(?:<module>|[A-Za-z_$][A-Za-z0-9_$.]{0,127})$",
+          "title": "Affected Function",
+          "type": "string"
+        },
+        "consumer": {
+          "$ref": "#/$defs/ApplicationLocation"
+        },
+        "kind": {
+          "enum": [
+            "call",
+            "import"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "consumer",
+        "affected",
+        "affected_function"
+      ],
+      "title": "ApplicationCallPath",
+      "type": "object"
+    },
+    "ApplicationLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "path": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "line"
+      ],
+      "title": "ApplicationLocation",
+      "type": "object"
+    },
+    "ApplicationReachability": {
+      "additionalProperties": false,
+      "properties": {
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "limitations": {
+          "items": {
+            "enum": [
+              "bounded_static_analysis",
+              "unresolved_or_unparsed_source"
+            ],
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 1,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "paths": {
+          "items": {
+            "$ref": "#/$defs/ApplicationCallPath"
+          },
+          "maxItems": 20,
+          "title": "Paths",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "confirmed_static",
+            "no_detected_path",
+            "unknown",
+            "install"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "coverage",
+        "limitations"
+      ],
+      "title": "ApplicationReachability",
+      "type": "object"
+    },
+    "ApplicationSource": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{40}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit"
+        },
+        "kind": {
+          "enum": [
+            "zip",
+            "github"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "manifest": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Manifest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "manifest"
+      ],
+      "title": "ApplicationSource",
+      "type": "object"
+    },
     "ArtifactRecord": {
       "additionalProperties": false,
       "properties": {
@@ -252,6 +390,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/AdvisoryLookup"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "application_reachability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApplicationReachability"
             },
             {
               "type": "null"
@@ -650,6 +799,17 @@
   },
   "additionalProperties": false,
   "properties": {
+    "application_source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ApplicationSource"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "case_id": {
       "pattern": "^[a-z][a-z0-9_-]{0,63}$",
       "title": "Case Id",

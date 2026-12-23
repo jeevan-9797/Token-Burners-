@@ -4,10 +4,12 @@ import re
 from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 from fastapi.testclient import TestClient
+from test_registry_workflow import emulated_worker as emulated_worker
+from test_registry_workflow import inert_registry as inert_registry
 
 psycopg = pytest.importorskip("psycopg")
 pytest.importorskip("vercel")
@@ -18,6 +20,8 @@ from chainproof.cloud.api import secured_app  # noqa: E402
 from chainproof.cloud.sandbox import VercelSandboxAnalyzer, pack_inputs  # noqa: E402
 from chainproof.cloud.sandbox_worker import unpack  # noqa: E402
 from chainproof.cloud.store import PostgresReportStore, current_owner  # noqa: E402
+from chainproof.registry.http import RegistryHTTP  # noqa: E402
+from chainproof.registry.isolation import DockerAnalyzer  # noqa: E402
 from chainproof.schemas.models import AnalyzerResult, DependencyChange  # noqa: E402
 from chainproof.services.interfaces import (  # noqa: E402
     AnalysisMetadata,
@@ -198,3 +202,46 @@ def test_real_database_ownership_downloads_quota_and_rls(cloud_db):
                     pytest.fail("A third concurrent reservation was admitted.")
     finally:
         current_owner.reset(token)
+
+
+def test_application_zip_uses_cloud_auth_owner_and_quota(
+    cloud_db, inert_registry, emulated_worker, monkeypatch
+):
+    store, (alice, bob, _), _ = cloud_db
+    monkeypatch.setattr(
+        RegistryHTTP, "post_json", lambda self, url, hosts, sink, limit, body: sink.write(b"{}")
+    )
+
+    def authenticate(value):
+        if value == "Bearer alice":
+            return alice
+        if value == "Bearer bob":
+            return bob
+        raise ScanError("AUTH_REQUIRED", "Authentication required.")
+
+    payload = io.BytesIO()
+    with ZipFile(payload, "w", ZIP_DEFLATED) as entries:
+        entries.writestr("package.json", '{"dependencies":{"demo":"1.0.0"}}')
+        entries.writestr("index.js", "export const unused = 1;")
+        entries.writestr("image.png", os.urandom(8192))
+    assert len(payload.getvalue()) > 4096
+    app = secured_app(store, authenticate, DockerAnalyzer("test", 5), [])
+    params = {"ecosystem": "npm", "package": "demo", "old": "1.0.0", "new": "1.0.1"}
+    route = "/v1/application-scans/zip"
+    with TestClient(app) as client:
+        headers = {"Content-Type": "application/zip"}
+        content = payload.getvalue()
+        assert (
+            client.post(route, params=params, content=content, headers=headers).status_code == 401
+        )
+        alice_headers = {**headers, "Authorization": "Bearer alice"}
+        response = client.post(route, params=params, content=content, headers=alice_headers)
+        assert response.status_code == 201, response.text
+        report = response.json()
+        base = f"/v1/scans/{report['scan_id']}"
+        assert client.get(f"{base}/report.json", headers=alice_headers).json() == report
+        bob_headers = {"Authorization": "Bearer bob"}
+        assert client.get(base, headers=bob_headers).status_code == 404
+        assert client.get("/v1/scans", headers=bob_headers).json() == []
+        response = client.post(route, params=params, content=content, headers=alice_headers)
+        assert response.status_code == 429 and response.json()["code"] == "SCAN_QUOTA"

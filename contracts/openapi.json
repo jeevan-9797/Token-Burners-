@@ -33,6 +33,143 @@
         "title": "AdvisoryLookup",
         "type": "object"
       },
+      "ApplicationCallPath": {
+        "additionalProperties": false,
+        "properties": {
+          "affected": {
+            "$ref": "#/components/schemas/ApplicationLocation"
+          },
+          "affected_function": {
+            "pattern": "^(?:<module>|[A-Za-z_$][A-Za-z0-9_$.]{0,127})$",
+            "title": "Affected Function",
+            "type": "string"
+          },
+          "consumer": {
+            "$ref": "#/components/schemas/ApplicationLocation"
+          },
+          "kind": {
+            "enum": [
+              "call",
+              "import"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "consumer",
+          "affected",
+          "affected_function"
+        ],
+        "title": "ApplicationCallPath",
+        "type": "object"
+      },
+      "ApplicationLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "line": {
+            "minimum": 1.0,
+            "title": "Line",
+            "type": "integer"
+          },
+          "path": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "line"
+        ],
+        "title": "ApplicationLocation",
+        "type": "object"
+      },
+      "ApplicationReachability": {
+        "additionalProperties": false,
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/Coverage"
+          },
+          "limitations": {
+            "items": {
+              "enum": [
+                "bounded_static_analysis",
+                "unresolved_or_unparsed_source"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Limitations",
+            "type": "array"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/ApplicationCallPath"
+            },
+            "maxItems": 20,
+            "title": "Paths",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "confirmed_static",
+              "no_detected_path",
+              "unknown",
+              "install"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "coverage",
+          "limitations"
+        ],
+        "title": "ApplicationReachability",
+        "type": "object"
+      },
+      "ApplicationSource": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "kind": {
+            "enum": [
+              "zip",
+              "github"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "manifest": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Manifest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "manifest"
+        ],
+        "title": "ApplicationSource",
+        "type": "object"
+      },
       "ArtifactRecord": {
         "additionalProperties": false,
         "properties": {
@@ -252,6 +389,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/AdvisoryLookup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "application_reachability": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplicationReachability"
               },
               {
                 "type": "null"
@@ -523,6 +670,58 @@
         "title": "Evidence",
         "type": "object"
       },
+      "GitHubApplicationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "pattern": "^[0-9a-f]{40}$",
+            "title": "Commit",
+            "type": "string"
+          },
+          "ecosystem": {
+            "$ref": "#/components/schemas/Ecosystem"
+          },
+          "new": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "New",
+            "type": "string"
+          },
+          "old": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Old",
+            "type": "string"
+          },
+          "owner": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$",
+            "title": "Owner",
+            "type": "string"
+          },
+          "package": {
+            "maxLength": 214,
+            "minLength": 1,
+            "title": "Package",
+            "type": "string"
+          },
+          "repository": {
+            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}$",
+            "title": "Repository",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ecosystem",
+          "package",
+          "old",
+          "new",
+          "owner",
+          "repository",
+          "commit"
+        ],
+        "title": "GitHubApplicationRequest",
+        "type": "object"
+      },
       "HealthResponse": {
         "additionalProperties": false,
         "properties": {
@@ -641,6 +840,16 @@
       "ScanReport": {
         "additionalProperties": false,
         "properties": {
+          "application_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplicationSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "case_id": {
             "pattern": "^[a-z][a-z0-9_-]{0,63}$",
             "title": "Case Id",
@@ -877,6 +1086,292 @@
         "summary": "Health",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/v1/application-scans/github": {
+      "post": {
+        "operationId": "scan_github_v1_application_scans_github_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubApplicationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Public repository, commit or registry release not found"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Application input exceeds its limits"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "ZIP content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid input or selected installed version could not be verified"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Scan quota or concurrency limit reached"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Upstream acquisition or verification failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Isolated analysis unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Acquisition or analysis deadline exceeded"
+          }
+        },
+        "summary": "Scan Github",
+        "tags": [
+          "application scans"
+        ]
+      }
+    },
+    "/v1/application-scans/zip": {
+      "post": {
+        "operationId": "scan_zip_v1_application_scans_zip_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "ecosystem",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Ecosystem"
+            }
+          },
+          {
+            "in": "query",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 214,
+              "minLength": 1,
+              "title": "Package",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "old",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Old",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "new",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "New",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/zip": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Public repository, commit or registry release not found"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Application input exceeds its limits"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "ZIP content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid input or selected installed version could not be verified"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Scan quota or concurrency limit reached"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Upstream acquisition or verification failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Isolated analysis unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Acquisition or analysis deadline exceeded"
+          }
+        },
+        "summary": "Scan Zip",
+        "tags": [
+          "application scans"
         ]
       }
     },

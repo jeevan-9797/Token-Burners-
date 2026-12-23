@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from chainproof.api import health_router, registry_router, scans_router
+from chainproof.application_api import router as application_router
 from chainproof.config import Settings
 from chainproof.errors import register_error_handlers
 from chainproof.logging import configure_logging
@@ -75,6 +76,7 @@ def create_app(
     app.include_router(health_router)
     app.include_router(scans_router)
     app.include_router(registry_router)
+    app.include_router(application_router)
     return app
 
 

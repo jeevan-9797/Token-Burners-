@@ -107,6 +107,59 @@ class RiskFactors(ContractModel):
     E: Score = Field(description="Exposure")
 
 
+class ApplicationLocation(ContractModel):
+    path: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    line: Annotated[int, Field(strict=True, ge=1)]
+
+    @model_validator(mode="after")
+    def validate_path(self) -> "ApplicationLocation":
+        if not is_artifact_relative_path(self.path):
+            raise ValueError("location must use a relative path")
+        return self
+
+
+class ApplicationCallPath(ContractModel):
+    kind: Literal["call", "import"]
+    consumer: ApplicationLocation
+    affected: ApplicationLocation
+    affected_function: Annotated[
+        str, StringConstraints(pattern=r"^(?:<module>|[A-Za-z_$][A-Za-z0-9_$.]{0,127})$")
+    ]
+
+
+class ApplicationReachability(ContractModel):
+    status: Literal["confirmed_static", "no_detected_path", "unknown", "install"]
+    coverage: Coverage
+    limitations: list[Literal["bounded_static_analysis", "unresolved_or_unparsed_source"]] = Field(
+        min_length=1, max_length=2
+    )
+    paths: list[ApplicationCallPath] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def validate_paths(self) -> "ApplicationReachability":
+        if bool(self.paths) != (self.status == "confirmed_static"):
+            raise ValueError("only confirmed static reachability has evidence paths")
+        if self.status == "unknown" and self.coverage != Coverage.PARTIAL:
+            raise ValueError("unknown reachability requires partial coverage")
+        return self
+
+
+class ApplicationSource(ContractModel):
+    kind: Literal["zip", "github"]
+    manifest: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    commit: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+    @model_validator(mode="after")
+    def validate_source(self) -> "ApplicationSource":
+        if not is_artifact_relative_path(self.manifest):
+            raise ValueError("manifest must use a relative path")
+        if (self.kind == "github") != (self.commit is not None):
+            raise ValueError("exactly GitHub sources require a commit")
+        return self
+
+
 class AnalyzerResult(ContractModel):
     model_config = ConfigDict(
         json_schema_extra={
@@ -129,6 +182,9 @@ class AnalyzerResult(ContractModel):
     evidence: list[Evidence]
     factors: RiskFactors | None = Field(
         default=None, description="Analyzer-supplied factors required for policy evaluation."
+    )
+    application_reachability: ApplicationReachability | None = Field(
+        default=None, exclude_if=lambda value: value is None
     )
 
     @model_validator(mode="after")
@@ -211,6 +267,9 @@ class DependencyReport(ContractModel):
         default=None, exclude_if=lambda v: v is None
     )
     advisory_lookup: AdvisoryLookup | None = Field(default=None, exclude_if=lambda v: v is None)
+    application_reachability: ApplicationReachability | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class ScanReport(ContractModel):
@@ -222,6 +281,9 @@ class ScanReport(ContractModel):
     dependencies: list[DependencyReport]
     source_mode: Literal["registry"] | None = Field(default=None, exclude_if=lambda v: v is None)
     coverage: Coverage | None = Field(default=None, exclude_if=lambda v: v is None)
+    application_source: ApplicationSource | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class HealthResponse(ContractModel):
