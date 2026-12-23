@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:vercel": "tsc --noEmit && vite build --mode vercel",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "oxlint --deny warnings src e2e",

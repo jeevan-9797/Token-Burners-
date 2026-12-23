@@ -37,6 +37,12 @@ class Analyzer(Protocol):
     ) -> AnalyzerResult: ...
 
 
+class IsolatedAnalyzer(Analyzer, Protocol):
+    def check_ready(self) -> None:
+        """Raise a typed error if the isolated runtime is unavailable."""
+        ...
+
+
 class ReportStore(Protocol):
     def save(self, report: ScanReport) -> None:
         """Atomically insert a new report. Raise on a duplicate scan ID."""

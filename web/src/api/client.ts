@@ -1,6 +1,9 @@
 import type { DemoCase, ErrorBody, RegistryScanRequest, ScanReport, SecurityMapping } from "./types";
 
-const BASE = (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000").replace(/\/+$/, "");
+import { apiBase } from "./origin";
+
+const BASE = apiBase(import.meta.env.VITE_API_BASE_URL, import.meta.env.MODE === "vercel");
+export const apiConfigured = BASE !== null;
 const DEFAULT_TIMEOUT_MS = 30_000;
 // Registry scans download and analyze both versions before responding.
 const REGISTRY_TIMEOUT_MS = 120_000;
@@ -40,6 +43,9 @@ async function request(
   signal?: AbortSignal,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<unknown> {
+  if (BASE === null) {
+    throw new ApiError("BACKEND_UNCONFIGURED", "The hosted scan service is not connected.", 0);
+  }
   const timeout = AbortSignal.timeout(timeoutMs);
   try {
     const response = await fetch(BASE + path, {
@@ -110,6 +116,6 @@ export async function listScans(limit = 20, signal?: AbortSignal): Promise<ScanR
 export function downloadUrl(
   scanId: string,
   file: "report.json" | "report.sarif" | "comment.md",
-): string {
-  return `${BASE}/v1/scans/${encodeURIComponent(scanId)}/${file}`;
+): string | undefined {
+  return BASE === null ? undefined : `${BASE}/v1/scans/${encodeURIComponent(scanId)}/${file}`;
 }

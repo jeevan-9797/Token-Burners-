@@ -19,7 +19,7 @@ from chainproof.registry.extraction import ArchiveLimits, extract_artifact
 from chainproof.registry.http import RegistryHTTP
 from chainproof.registry.isolation import DockerAnalyzer
 from chainproof.schemas.models import ContractModel, DependencyChange, Ecosystem, ScanReport
-from chainproof.services.interfaces import ReportStore
+from chainproof.services.interfaces import IsolatedAnalyzer, ReportStore
 from chainproof.services.scan import ScanBundle, ScanError, ScanService, SourceSnapshot, scan_stage
 
 ManifestText = 2 * 1024 * 1024
@@ -119,7 +119,7 @@ class RegistryWorkflow:
         store: ReportStore | None,
         *,
         client: RegistryClient | None = None,
-        analyzer: DockerAnalyzer | None = None,
+        analyzer: IsolatedAnalyzer | None = None,
     ):
         self.client = (
             client
