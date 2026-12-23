@@ -86,6 +86,35 @@ test.afterAll(async () => {
   if (scratch) await rm(scratch, { recursive: true, force: true });
 });
 
+test("shows a pending scan and can leave the wait screen", async ({ page }) => {
+  let resume: (() => void) | undefined;
+  const paused = new Promise<void>((resolve) => { resume = resolve; });
+  let notifyIntercepted: (() => void) | undefined;
+  const intercepted = new Promise<void>((resolve) => { notifyIntercepted = resolve; });
+  await page.route(`${api}/v1/scans`, async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    notifyIntercepted?.();
+    await paused;
+    // The user cancels before this deliberately held request reaches the API.
+    await route.abort();
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Run scan", exact: true }).click();
+  try {
+    await intercepted;
+    await expect(page.getByRole("status")).toContainText("Comparing versions");
+    await expect(page.getByText(/scan to finish in History/)).toBeVisible();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Should this update merge?" })).toBeVisible();
+  } finally {
+    resume?.();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+});
+
 test("prepared demos, evidence, benchmark, exports and durable history", async ({ page }, info) => {
   const all = [];
   await page.goto("/history");

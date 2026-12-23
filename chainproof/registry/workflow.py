@@ -208,7 +208,7 @@ class RegistryWorkflow:
         with scan_stage(scan_id, "registry_download_verify"):
             artifact = self.client.acquire(release, archive, integrity, scan_id=scan_id)
         with scan_stage(scan_id, "extract"):
-            extract_artifact(archive, root, change.ecosystem, self.limits)
+            extract_artifact(archive, root, change.ecosystem, self.limits, package=release.name)
             archive.unlink()
             root.chmod(0o755)
             for directory, subdirs, files in os.walk(root):

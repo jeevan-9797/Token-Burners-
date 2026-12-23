@@ -106,7 +106,7 @@ class _Extraction:
         self.used += count
 
 
-def _tar(archive: Path, staging: Path, extraction: _Extraction) -> None:
+def _tar(archive: Path, staging: Path, extraction: _Extraction, package: str | None) -> None:
     tar_path = staging / "inflated.tar"
     # Bound the entire tar stream, including hidden PAX and long-name metadata.
     envelope = extraction.limits.total_bytes + extraction.limits.members * 2048 + 65536
@@ -114,6 +114,10 @@ def _tar(archive: Path, staging: Path, extraction: _Extraction) -> None:
         size = _copy(source, output, envelope)
     if size < 1024 or size % 512:
         raise ScanError("MALFORMED_ARCHIVE", "The tar stream is incomplete.")
+    allowed_roots = {"package"}
+    if package is not None:
+        allowed_roots.add(package.rsplit("/", 1)[-1])
+    archive_root = None
     with tarfile.open(tar_path, mode="r:") as tar:
         for index, member in enumerate(tar, start=1):
             if index > extraction.limits.members:
@@ -127,7 +131,13 @@ def _tar(archive: Path, staging: Path, extraction: _Extraction) -> None:
             ):
                 raise _bad()
             parts = _segments(member.name, directory=directory)
-            if parts[0] != "package" or (len(parts) == 1 and not directory):
+            if archive_root is None:
+                archive_root = parts[0]
+            if (
+                parts[0] not in allowed_roots
+                or parts[0] != archive_root
+                or (len(parts) == 1 and not directory)
+            ):
                 raise _bad()
             path = extraction.register(parts[1:], directory=directory)
             if not directory:
@@ -173,7 +183,12 @@ def _wheel(archive: Path, extraction: _Extraction) -> None:
 
 
 def extract_artifact(
-    archive: Path, destination: Path, ecosystem: Ecosystem, limits: ArchiveLimits
+    archive: Path,
+    destination: Path,
+    ecosystem: Ecosystem,
+    limits: ArchiveLimits,
+    *,
+    package: str | None = None,
 ) -> None:
     """Publish a fresh extraction directory only after the archive validates."""
     if destination.exists() or destination.is_symlink():
@@ -185,7 +200,7 @@ def extract_artifact(
             root.mkdir()
             extraction = _Extraction(root, limits)
             if ecosystem == Ecosystem.NPM:
-                _tar(archive, staging, extraction)
+                _tar(archive, staging, extraction, package)
             else:
                 _wheel(archive, extraction)
             if not any(not directory for _, directory in extraction.paths.values()):
