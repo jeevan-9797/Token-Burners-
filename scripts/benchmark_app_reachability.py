@@ -19,7 +19,9 @@ from chainproof.services.scan import ScanService
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "benchmarks" / "app_reachability_cases.json"
-ANALYZER_SCHEMA = json.loads((ROOT / "contracts" / "analyzer.schema.json").read_text(encoding="utf-8"))
+ANALYZER_SCHEMA = json.loads(
+    (ROOT / "contracts" / "analyzer.schema.json").read_text(encoding="utf-8")
+)
 SCHEMA_VALIDATOR = Draft202012Validator(ANALYZER_SCHEMA)
 METADATA = {"repository": "fixture/origin", "maintainers": ["maintainer-a"]}
 

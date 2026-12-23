@@ -328,7 +328,7 @@ class _PyModuleVisitor(ast.NodeVisitor):
             local = alias.asname or orig
             if orig == "*":
                 self.module.imports.append(ImportBinding(spec, "*", None, node.lineno))
-                self._add_diagnostic(node, "wildcard_import", f"wildcard import from {spec}")
+                self._add_diagnostic(node, "wildcard_import", "wildcard import encountered")
                 if at_top and spec:
                     self.module.reexports.append((None, spec, "*"))
                 continue
@@ -492,7 +492,11 @@ class _PyModuleVisitor(ast.NodeVisitor):
                     inst_base, inst_prefix = self.instance_types[chain[0]]
                     exp_inst = self._expand_chain((inst_base,))
                     member_tail = ".".join(chain[1:])
-                    parts = [*exp_inst[1:], *(inst_prefix.split(".") if inst_prefix else []), member_tail]
+                    parts = [
+                        *exp_inst[1:],
+                        *(inst_prefix.split(".") if inst_prefix else []),
+                        member_tail,
+                    ]
                     self.module.calls.append(
                         SymbolCall(
                             self._current_symbol(), exp_inst[0], ".".join(parts), node.lineno

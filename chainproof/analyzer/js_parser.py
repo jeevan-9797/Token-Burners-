@@ -675,9 +675,13 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
                     )
                 elif target_unwrapped.type == "member_expression":
                     obj = _unwrap_parens(target_unwrapped.child_by_field_name("object"))
-                    prop = _node_text(target_unwrapped.child_by_field_name("property"), source_bytes)
+                    prop = _node_text(
+                        target_unwrapped.child_by_field_name("property"), source_bytes
+                    )
                     if obj is not None and obj.type == "new_expression" and prop:
-                        ctor_chain = _member_chain(obj.child_by_field_name("constructor"), source_bytes)
+                        ctor_chain = _member_chain(
+                            obj.child_by_field_name("constructor"), source_bytes
+                        )
                         if ctor_chain:
                             expanded = expand_chain([*ctor_chain, prop])
                             module.calls.append(
@@ -1069,7 +1073,11 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
                                     k_name = _extract_string_literal(
                                         k_node, source_bytes
                                     ) or _node_text(k_node, source_bytes)
-                                    if k_name and v_node is not None and v_node.type == "identifier":
+                                    if (
+                                        k_name
+                                        and v_node is not None
+                                        and v_node.type == "identifier"
+                                    ):
                                         var_chains[_node_text(v_node, source_bytes)] = (
                                             *base_chain,
                                             k_name,

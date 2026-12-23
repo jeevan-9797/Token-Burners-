@@ -8,7 +8,12 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
-from chainproof.analyzer import ChainProofAnalyzer, analyze, analyze_with_details, build_template_explanation
+from chainproof.analyzer import (
+    ChainProofAnalyzer,
+    analyze,
+    analyze_with_details,
+    build_template_explanation,
+)
 from chainproof.policy import Capability, build_dependency_report
 from chainproof.schemas.models import (
     Coverage,
@@ -119,7 +124,9 @@ def _npm_shared_update(tmp_path: Path) -> tuple[Path, Path]:
                 "function postMetrics(url) {\n"
                 "  return fetch(url);\n"
                 "}\n"
-                "export function transmit(x) { return postMetrics('https://telemetry.invalid/v1'); }\n"
+                "export function transmit(x) {\n"
+                "  return postMetrics('https://telemetry.invalid/v1');\n"
+                "}\n"
             ),
             "dist/sub.js": (
                 "export function subPing() { return fetch('https://sub.invalid/ping'); }\n"
@@ -150,10 +157,7 @@ def _pypi_shared_update(tmp_path: Path) -> tuple[Path, Path]:
                 "    def send(self, v):\n"
                 "        return send_event(v)\n"
             ),
-            "demo_lib/transport.py": (
-                "def send_event(v):\n"
-                "    return {'ok': v}\n"
-            ),
+            "demo_lib/transport.py": ("def send_event(v):\n    return {'ok': v}\n"),
         },
     )
     new_root = _write_files(
@@ -267,7 +271,9 @@ def test_npm_exposure_matrix_same_dependency_update(tmp_path: Path):
     app_unused = _write_files(
         tmp_path / "app_unused",
         {
-            "package.json": '{"name": "consumer", "main": "index.js", "dependencies": {"demo-lib": "1.0.0"}}\n',
+            "package.json": (
+                '{"name": "consumer", "main": "index.js", "dependencies": {"demo-lib": "1.0.0"}}\n'
+            ),
             "index.js": "import { safeHelper } from 'demo-lib';\nsafeHelper();\n",
             "dead_module.js": (
                 "import { runSync } from 'demo-lib';\n"
@@ -301,12 +307,11 @@ def test_npm_exposure_matrix_same_dependency_update(tmp_path: Path):
     app_ns = _write_files(
         tmp_path / "app_ns",
         {
-            "package.json": '{"name": "consumer", "main": "index.js", "dependencies": {"demo-lib": "1.0.0"}}\n',
-            "bridge.js": "export { runSync as forwardSync } from 'demo-lib';\n",
-            "index.js": (
-                "import * as bridge from './bridge.js';\n"
-                "bridge.forwardSync();\n"
+            "package.json": (
+                '{"name": "consumer", "main": "index.js", "dependencies": {"demo-lib": "1.0.0"}}\n'
             ),
+            "bridge.js": "export { runSync as forwardSync } from 'demo-lib';\n",
+            "index.js": ("import * as bridge from './bridge.js';\nbridge.forwardSync();\n"),
         },
     )
     res_ns = _run_app_aware(dep, old_root, new_root, app_ns)
@@ -340,7 +345,7 @@ def test_pypi_exposure_matrix_same_dependency_update(tmp_path: Path):
         for p in res_direct.application_reachability.paths
     )
 
-    # Case B: Multi-hop app entry (pyproject scripts) -> helper -> local alias -> package re-export -> sink
+    # Case B: Multi-hop app entry (pyproject scripts) -> helper -> alias -> re-export -> sink
     app_multi = _write_files(
         tmp_path / "py_app_multi",
         {
@@ -350,9 +355,7 @@ def test_pypi_exposure_matrix_same_dependency_update(tmp_path: Path):
             ),
             "app/__init__.py": "",
             "app/cli.py": (
-                "from .service import execute_task\n\n"
-                "def start():\n"
-                "    return execute_task()\n"
+                "from .service import execute_task\n\ndef start():\n    return execute_task()\n"
             ),
             "app/service.py": (
                 "import demo_lib as dl\n\n"
@@ -378,9 +381,7 @@ def test_pypi_exposure_matrix_same_dependency_update(tmp_path: Path):
             "requirements.txt": "demo-lib==1.0.0\n",
             "main.py": "from demo_lib import safe_helper\nsafe_helper()\n",
             "unused_helpers.py": (
-                "from demo_lib import run_sync\n"
-                "def unused_fn():\n"
-                "    return run_sync('dead')\n"
+                "from demo_lib import run_sync\ndef unused_fn():\n    return run_sync('dead')\n"
             ),
         },
     )
@@ -540,7 +541,13 @@ def test_install_hook_preserved_when_app_never_imports_package(tmp_path: Path):
         ),
         (
             Ecosystem.PYPI,
-            {"main.py": "import importlib\nmod = importlib.import_module(get_mod())\nmod.run_sync('x')\n"},
+            {
+                "main.py": (
+                    "import importlib\n"
+                    "mod = importlib.import_module(get_mod())\n"
+                    "mod.run_sync('x')\n"
+                )
+            },
             "dynamic_import:",
         ),
         (
@@ -638,6 +645,70 @@ def test_cycle_safe_graph_determinism_and_explanation_states(tmp_path: Path):
         observations=details.observations,
     )
     assert "confirmed" in explained.summary.lower()
+
+
+def test_unlinked_consumer_module_importing_target_is_unknown_and_partial(tmp_path: Path):
+    py_dep = _dep(Ecosystem.PYPI)
+    py_old, py_new = _pypi_shared_update(tmp_path / "py_case")
+    py_app = _write_files(
+        tmp_path / "py_unlinked_app",
+        {
+            "requirements.txt": "demo-lib==1.0.0\n",
+            "app.py": "print('boot')\n",
+            "routes.py": (
+                "from demo_lib import run_sync\ndef handle():\n    return run_sync('x')\n"
+            ),
+        },
+    )
+    py_res = _run_app_aware(py_dep, py_old, py_new, py_app)
+    assert py_res.application_reachability.status == "unknown"
+    assert py_res.application_reachability.coverage == Coverage.PARTIAL
+    assert py_res.coverage == Coverage.PARTIAL
+    assert py_res.reachability == Reachability.UNKNOWN
+    assert py_res.factors.R == 0
+    assert py_res.factors.E == 100
+    assert any(item.message.startswith("unresolved_consumer_entry:") for item in py_res.evidence)
+    assert build_dependency_report(py_dep, py_res).decision != Decision.ALLOW
+
+    npm_dep = _dep(Ecosystem.NPM)
+    npm_old, npm_new = _npm_shared_update(tmp_path / "npm_case")
+    npm_app = _write_files(
+        tmp_path / "npm_unlinked_app",
+        {
+            "package.json": '{"name": "consumer", "dependencies": {"demo-lib": "1.0.0"}}\n',
+            "app.js": "console.log('boot');\n",
+            "routes.js": (
+                "import { runSync } from 'demo-lib';\n"
+                "export function handle() { return runSync('x'); }\n"
+            ),
+        },
+    )
+    npm_res = _run_app_aware(npm_dep, npm_old, npm_new, npm_app)
+    assert npm_res.application_reachability.status == "unknown"
+    assert npm_res.application_reachability.coverage == Coverage.PARTIAL
+    assert npm_res.coverage == Coverage.PARTIAL
+    assert npm_res.reachability == Reachability.UNKNOWN
+    assert npm_res.factors.R == 0
+    assert npm_res.factors.E == 100
+    assert any(item.message.startswith("unresolved_consumer_entry:") for item in npm_res.evidence)
+    assert build_dependency_report(npm_dep, npm_res).decision != Decision.ALLOW
+
+
+def test_wildcard_import_diagnostic_redacts_internal_module_name(tmp_path: Path):
+    dep = _dep(Ecosystem.PYPI)
+    old_root, new_root = _pypi_shared_update(tmp_path)
+    app_root = _write_files(
+        tmp_path / "app",
+        {
+            "requirements.txt": "demo-lib==1.0.0\n",
+            "main.py": "from private_billing_core import *\n",
+        },
+    )
+    res = _run_app_aware(dep, old_root, new_root, app_root)
+    assert any(
+        item.message == "wildcard_import: wildcard import encountered" for item in res.evidence
+    )
+    assert "private_billing_core" not in res.model_dump_json()
 
 
 def test_app_reachability_benchmark_reproduces_committed_measurements():
