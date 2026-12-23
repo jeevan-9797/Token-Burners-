@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,6 +11,8 @@ from chainproof.main import create_app
 from chainproof.schemas.models import Decision, ScanReport
 from chainproof.services.development import InMemoryReportStore
 from chainproof.services.sqlite_store import SQLiteReportStore
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def make_report(scan_id: str, *, decision: Decision = Decision.ALLOW) -> ScanReport:
@@ -23,6 +26,26 @@ def make_report(scan_id: str, *, decision: Decision = Decision.ALLOW) -> ScanRep
     )
 
 
+def make_phase_11_report(scan_id: str) -> ScanReport:
+    report = json.loads((ROOT / "contracts/hook.json").read_text(encoding="utf-8"))
+    report["scan_id"] = scan_id
+    report["application_source"] = {"kind": "zip", "manifest": "app/package.json"}
+    report["dependencies"][0]["application_reachability"] = {
+        "status": "confirmed_static",
+        "coverage": "complete",
+        "limitations": ["bounded_static_analysis"],
+        "paths": [
+            {
+                "kind": "call",
+                "consumer": {"path": "src/index.js", "line": 12},
+                "affected": {"path": "src/client.js", "line": 4},
+                "affected_function": "fetch",
+            }
+        ],
+    }
+    return ScanReport.model_validate(report)
+
+
 def test_schema_setup_is_idempotent_and_empty_history(tmp_path):
     database = tmp_path / "nested" / "reports.sqlite3"
     store = SQLiteReportStore(database)
@@ -31,6 +54,78 @@ def test_schema_setup_is_idempotent_and_empty_history(tmp_path):
     assert database.is_file()
     assert store.get("missing") is None
     assert store.list_recent() == []
+
+
+def test_phase_11_report_persists_application_fields(tmp_path):
+    store = SQLiteReportStore(tmp_path / "reports.sqlite3")
+    report = make_phase_11_report("phase-11-sqlite")
+
+    store.save(report)
+
+    actual = store.get(report.scan_id)
+    assert actual == report
+    assert actual is not None
+    assert actual.application_source == report.application_source
+    reachability = actual.dependencies[0].application_reachability
+    assert reachability is not None
+    assert reachability.status == "confirmed_static"
+    assert reachability.coverage.value == "complete"
+    assert reachability.limitations == ["bounded_static_analysis"]
+    assert [path.model_dump(mode="json") for path in reachability.paths] == [
+        {
+            "kind": "call",
+            "consumer": {"path": "src/index.js", "line": 12},
+            "affected": {"path": "src/client.js", "line": 4},
+            "affected_function": "fetch",
+        }
+    ]
+
+
+def test_get_reads_legacy_report_without_phase_11_fields(tmp_path):
+    store = SQLiteReportStore(tmp_path / "reports.sqlite3")
+    legacy = json.loads((ROOT / "contracts/hook.json").read_text(encoding="utf-8"))
+    legacy["scan_id"] = "legacy-sqlite"
+    expected = ScanReport.model_validate(legacy)
+    assert "application_source" not in legacy
+    assert "application_reachability" not in legacy["dependencies"][0]
+
+    with sqlite3.connect(store.database) as connection:
+        connection.execute(
+            """INSERT INTO reports (scan_id, case_id, created_at, decision, report_json)
+               VALUES (?, ?, ?, ?, ?)""",
+            (
+                legacy["scan_id"],
+                legacy["case_id"],
+                "2025-01-01T00:00:00.000000Z",
+                legacy["decision"],
+                json.dumps(legacy),
+            ),
+        )
+
+    actual = store.get(legacy["scan_id"])
+    assert actual == expected
+    assert actual is not None
+    assert actual.application_source is None
+    assert actual.dependencies[0].application_reachability is None
+
+
+def test_explicit_null_and_omitted_phase_11_fields_compare_equally():
+    report = make_phase_11_report("phase-11-optional-fields")
+    omitted = report.model_dump(mode="json", exclude_none=True)
+    omitted.pop("application_source")
+    omitted["dependencies"][0].pop("application_reachability")
+    explicit = {
+        **omitted,
+        "application_source": None,
+        "dependencies": [
+            {**dependency, "application_reachability": None}
+            for dependency in omitted["dependencies"]
+        ],
+    }
+
+    parsed_omitted = ScanReport.model_validate(omitted)
+    parsed_explicit = ScanReport.model_validate(explicit)
+    assert parsed_omitted == parsed_explicit
 
 
 def test_save_get_round_trip_has_only_contract_fields(tmp_path):
