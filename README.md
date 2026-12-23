@@ -4,7 +4,7 @@
 
 ChainProof, from Team Token Burners, is a dependency review tool for **npm** and **PyPI**. It compares the old and new versions of a dependency without running either one, then returns an `ALLOW`, `WARN` or `BLOCK` decision based on newly introduced capabilities, provenance and reachability.
 
-## Why ChainProof
+## Why ChainProof?
 
 Traditional advisory scanners match known CVEs. ChainProof looks for behavioral changes introduced in routine version bumps:
 
