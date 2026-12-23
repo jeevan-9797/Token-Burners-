@@ -1,0 +1,379 @@
+{
+  "schema_version": "1.0",
+  "scan_id": "fcd14c14-53e5-47e4-bd48-4dfc883877a7",
+  "case_id": "registry",
+  "synthetic": false,
+  "decision": "BLOCK",
+  "dependencies": [
+    {
+      "dependency": {
+        "package_id": "npm:dotenv",
+        "package": "dotenv",
+        "ecosystem": "npm",
+        "install_path": "node_modules/dotenv",
+        "change": "upgrade",
+        "old": "16.0.0",
+        "new": "16.4.5"
+      },
+      "coverage": "partial",
+      "reachability": "call",
+      "factors": {
+        "C": 100,
+        "P": 60,
+        "R": 100,
+        "O": 30,
+        "E": 100
+      },
+      "score": 83,
+      "decision": "BLOCK",
+      "reasons": [
+        "HIGH_SCORE",
+        "NEW_CREDENTIAL_PATH_ACCESS",
+        "PARTIAL_COVERAGE"
+      ],
+      "evidence": [
+        {
+          "path": "config.d.ts",
+          "line": null,
+          "message": "base unsupported source file"
+        },
+        {
+          "path": "config.d.ts",
+          "line": null,
+          "message": "unsupported source file"
+        },
+        {
+          "path": "lib/env-options.js",
+          "line": 20,
+          "message": "new environment access"
+        },
+        {
+          "path": "lib/env-options.js",
+          "line": 21,
+          "message": "new environment access"
+        },
+        {
+          "path": "lib/main.d.ts",
+          "line": null,
+          "message": "base unsupported source file"
+        },
+        {
+          "path": "lib/main.d.ts",
+          "line": null,
+          "message": "unsupported source file"
+        },
+        {
+          "path": "lib/main.js",
+          "line": 111,
+          "message": "new environment access"
+        },
+        {
+          "path": "lib/main.js",
+          "line": 112,
+          "message": "new environment access"
+        },
+        {
+          "path": "lib/main.js",
+          "line": 176,
+          "message": "new credential path read"
+        },
+        {
+          "path": "lib/main.js",
+          "line": 195,
+          "message": "new environment access"
+        },
+        {
+          "path": "lib/main.js",
+          "line": 206,
+          "message": "new credential path read"
+        },
+        {
+          "path": "lib/main.js",
+          "line": 248,
+          "message": "new environment access"
+        },
+        {
+          "path": "lib/main.js",
+          "line": 282,
+          "message": "new encoded literal"
+        },
+        {
+          "path": "lib/main.js",
+          "line": 283,
+          "message": "new encoded literal"
+        },
+        {
+          "path": "metadata.json",
+          "line": null,
+          "message": "maintainer change"
+        }
+      ],
+      "new_capabilities": [
+        "NEW_CREDENTIAL_PATH_ACCESS",
+        "NEW_ENCODED_PAYLOAD",
+        "NEW_ENVIRONMENT_ACCESS"
+      ],
+      "artifacts": [
+        {
+          "ecosystem": "npm",
+          "package": "dotenv",
+          "version": "16.0.0",
+          "sha256": "138afd2988ee3e6f439b16930f0f0fd1167b7b41ab599768b3ef11c95af79ee4",
+          "integrity": "verified",
+          "verified_against": [
+            "registry"
+          ],
+          "source": "registry.npmjs.org"
+        },
+        {
+          "ecosystem": "npm",
+          "package": "dotenv",
+          "version": "16.4.5",
+          "sha256": "0ae24e5b77e0346558b024ab2ee87bc4d42e3570147e7af755cf6e8671e96637",
+          "integrity": "verified",
+          "verified_against": [
+            "registry"
+          ],
+          "source": "registry.npmjs.org"
+        }
+      ],
+      "severity": "error",
+      "remediation": "Hold the update and review the evidence with a maintainer.",
+      "explanation": {
+        "summary": "This update introduces credential path access with partial analysis coverage (call: config.d.ts; lib/env-options.js:20; lib/env-options.js:21; lib/main.d.ts; e1, e2, e3, e4, e5).",
+        "action": "Hold the update and review the evidence with a maintainer.",
+        "source": "template"
+      },
+      "security_mappings": [
+        {
+          "framework": "OWASP Top 10:2025",
+          "identifier": "A03:2025",
+          "title": "Software Supply Chain Failures",
+          "status": "implemented",
+          "justification": "The update introduced behavior or changed comparable provenance.",
+          "reference_url": "https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/",
+          "evidence": [
+            {
+              "path": "lib/env-options.js",
+              "line": 20,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/env-options.js",
+              "line": 21,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 111,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 112,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 176,
+              "message": "new credential path read"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 195,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 206,
+              "message": "new credential path read"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 248,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 282,
+              "message": "new encoded literal"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 283,
+              "message": "new encoded literal"
+            },
+            {
+              "path": "metadata.json",
+              "line": null,
+              "message": "maintainer change"
+            }
+          ],
+          "supporting_signals": [
+            "introduced_behavior",
+            "changed_provenance"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-07",
+          "title": "Risk assessment and tracking of changes",
+          "status": "partial",
+          "justification": "The dependency delta, review priority, and decision are recorded.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "dependency_delta",
+            "policy_decision"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-06",
+          "title": "Prioritize and communicate risk responses",
+          "status": "partial",
+          "justification": "The report communicates a review or hold action based on policy.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "policy_decision",
+            "template_action"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-09",
+          "title": "Software authenticity and integrity assessment",
+          "status": "partial",
+          "justification": "Artifact digests were verified against registry or lockfile data.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "verified_artifact_digest"
+          ]
+        },
+        {
+          "framework": "NIST SSDF 1.1",
+          "identifier": "PW.4.4",
+          "title": "Verify acquired third-party components against security requirements",
+          "status": "partial",
+          "justification": "Review uses static findings, digest checks, or advisory matches.",
+          "reference_url": "https://doi.org/10.6028/NIST.SP.800-218",
+          "evidence": [
+            {
+              "path": "lib/env-options.js",
+              "line": 20,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/env-options.js",
+              "line": 21,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 111,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 112,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 176,
+              "message": "new credential path read"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 195,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 206,
+              "message": "new credential path read"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 248,
+              "message": "new environment access"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 282,
+              "message": "new encoded literal"
+            },
+            {
+              "path": "lib/main.js",
+              "line": 283,
+              "message": "new encoded literal"
+            }
+          ],
+          "supporting_signals": [
+            "introduced_behavior",
+            "verified_artifact_digest"
+          ]
+        }
+      ],
+      "advisory_lookup": {
+        "source": "OSV",
+        "status": "unavailable",
+        "advisories": []
+      },
+      "application_reachability": {
+        "status": "confirmed_static",
+        "coverage": "partial",
+        "limitations": [
+          "bounded_static_analysis",
+          "unresolved_or_unparsed_source"
+        ],
+        "paths": [
+          {
+            "kind": "call",
+            "consumer": {
+              "path": "src/app.js",
+              "line": 1
+            },
+            "affected": {
+              "path": "lib/main.js",
+              "line": 111
+            },
+            "affected_function": "_dotenvKey"
+          },
+          {
+            "kind": "call",
+            "consumer": {
+              "path": "src/app.js",
+              "line": 1
+            },
+            "affected": {
+              "path": "lib/main.js",
+              "line": 112
+            },
+            "affected_function": "_dotenvKey"
+          },
+          {
+            "kind": "call",
+            "consumer": {
+              "path": "src/app.js",
+              "line": 1
+            },
+            "affected": {
+              "path": "lib/main.js",
+              "line": 176
+            },
+            "affected_function": "_vaultPath"
+          }
+        ]
+      }
+    }
+  ],
+  "source_mode": "registry",
+  "coverage": "partial",
+  "application_source": {
+    "kind": "zip",
+    "manifest": "package.json"
+  }
+}
