@@ -2,15 +2,31 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, downloadAuthenticatedReport, downloadUrl, getScan, runDemoScan } from "../api/client";
 import { hosted } from "../api/session";
-import type { ScanReport } from "../api/types";
+import type { DependencyReport, ScanReport } from "../api/types";
 import { DependencySection } from "../components/DependencySection";
 import { Icon } from "../components/Icon";
 import { AdvisoryNotice } from "../components/KnownVulnerabilities";
+import { ReportIndex, type IndexItem } from "../components/ReportIndex";
 import { Loading, ScanFailed } from "../components/ScanStates";
+import { ScoreRuler, scoreZone } from "../components/ScoreRuler";
 import { applicationSource, isDemo, packageLine, sourceLabel } from "../lib/presentation";
 import { errorText } from "../lib/report";
 import { useTitle } from "../lib/useTitle";
 import { useScan } from "../lib/useScan";
+
+function indexItems(report: ScanReport, item: DependencyReport): IndexItem[] {
+  const registry = report.source_mode === "registry";
+  const sections: [boolean, string, string][] = [
+    [true, "summary", "Summary"],
+    [Boolean(report.application_source), "reach", "Reach"],
+    [true, "evidence", "Evidence"],
+    [true, "score", "Score"],
+    [registry || Boolean(item.advisory_lookup), "known-vulnerabilities", "Vulnerabilities"],
+    [registry || Boolean(item.artifacts), "integrity", "File integrity"],
+    [Boolean(item.security_mappings?.length), "standards", "Standards"],
+  ];
+  return sections.filter(([shown]) => shown).map(([, id, label]) => ({ id, label }));
+}
 
 export function ReportPage() {
   const { scanId = "" } = useParams();
@@ -85,12 +101,13 @@ function Report({ scanId }: { scanId: string }) {
 
   return (
     <>
-      <div className={`band ${report.decision}`}>
+      <div className={`band verdict-band ${report.decision}`}>
         <div className="wrap">
           <p className="verdict">
             <Icon name={report.decision} />
             {report.decision}
           </p>
+          <div className="band-facts">
           <code className="band-package">
             {single ? packageLine(single) : `${dependencies.length} dependency updates`}
           </code>
@@ -98,6 +115,11 @@ function Report({ scanId }: { scanId: string }) {
             <span className="band-score">
               Behavior risk <code>{single.score}/100</code>
             </span>
+          )}
+          </div>
+          {single && <ScoreRuler score={single.score} />}
+          {single && scoreZone(single.score) !== report.decision && (
+            <p className="band-rule">The score alone would be lower. A review rule raised this result.</p>
           )}
         </div>
       </div>
@@ -110,7 +132,9 @@ function Report({ scanId }: { scanId: string }) {
         </div>
       )}
       <AdvisoryNotice report={report} />
-      <main className="wrap page">
+      <main className={`wrap page ${single ? "report" : ""}`}>
+        {single && <ReportIndex items={indexItems(report, single)} />}
+        <div className="report-body">
         <p className="source">
           <span className="source-tag">{sourceLabel(report)}</span>
           {isDemo(report) && <span className="muted">Prepared example, not a real package.</span>}
@@ -137,7 +161,7 @@ function Report({ scanId }: { scanId: string }) {
 
         {isDemo(report) && report.case_id === "hook" && (
           <section className="ruled">
-            <button type="button" className="button primary" onClick={runFixed}>
+            <button type="button" className="button primary large" onClick={runFixed}>
               Scan the corrected version
             </button>
           </section>
@@ -159,6 +183,7 @@ function Report({ scanId }: { scanId: string }) {
           Behavior risk (0–100) ranks review priority. It is not the probability of malware, and it is
           not a CVSS score.
         </footer>
+        </div>
       </main>
     </>
   );

@@ -4,13 +4,9 @@ export function ScanModes() {
   return (
     <nav className="modes" aria-label="Scan type">
       <NavLink to="/" end>
-        <strong>Package scan</strong>
-        <span>Compare two versions of a package</span>
+        Package scan
       </NavLink>
-      <NavLink to="/application">
-        <strong>Application scan</strong>
-        <span>Check whether an update reaches your code</span>
-      </NavLink>
+      <NavLink to="/application">Application scan</NavLink>
     </nav>
   );
 }
