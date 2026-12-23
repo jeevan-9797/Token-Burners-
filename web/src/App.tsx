@@ -1,12 +1,24 @@
-import { Link, NavLink, Route, Routes } from "react-router-dom";
+import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { apiConfigured } from "./api/client";
+import { hosted } from "./api/session";
 import { SignInGate } from "./components/SignInGate";
 import { BenchmarkPage } from "./pages/BenchmarkPage";
 import { HistoryPage } from "./pages/HistoryPage";
+import { InvitePage } from "./pages/InvitePage";
 import { NewScanPage } from "./pages/NewScanPage";
 import { ReportPage } from "./pages/ReportPage";
 
 export function App() {
+  const { pathname, hash } = useLocation();
+  const fragment = new URLSearchParams(hash.slice(1));
+  if (
+    hosted &&
+    (pathname === "/auth/invite" ||
+      (pathname === "/" && (fragment.get("type") === "invite" || fragment.has("error_code"))))
+  ) {
+    return <InvitePage fragment={hash} />;
+  }
+
   return (
     <>
       <header className="nav">
