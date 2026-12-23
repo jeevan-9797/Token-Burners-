@@ -8,12 +8,14 @@ from pathlib import Path
 from chainproof.analyzer._shared import (
     DEFAULT_MAX_FILE_BYTES,
     DEFAULT_MAX_FILES_PER_SNAPSHOT,
+    CoverageDiagnostic,
     Finding,
     ImportBinding,
     ParsedModule,
     SnapshotParseResult,
     SymbolCall,
     collect_snapshot_text_files,
+    diagnostic_from_parse_error,
     is_long_encoded_literal,
     match_credential_token,
     sanitize_file_target,
@@ -200,10 +202,11 @@ class _PyModuleVisitor(ast.NodeVisitor):
     def __init__(self, rel_file: str) -> None:
         self.rel_file = rel_file
         self.is_setup_py = rel_file == "setup.py"
-        self.module = ParsedModule(file=rel_file)
+        self.module = ParsedModule(file=rel_file, entry_symbols={"<module>"})
         self.hooks: dict[str, HookRecord] = {}
         self.mod_aliases: dict[str, str] = {}
         self.sym_aliases: dict[str, tuple[str, str]] = {}
+        self.var_chains: dict[str, tuple[str, ...]] = {}
         self.session_vars: dict[str, str] = {}
         self.instance_types: dict[str, tuple[str, str]] = {}
         self.path_vars: dict[str, list[str]] = {}
@@ -215,6 +218,31 @@ class _PyModuleVisitor(ast.NodeVisitor):
         self.handled_encoded_ids: set[int] = set()
         self.handled_environ_ids: set[int] = set()
         self.hooked_setup_lines: set[int] = set()
+
+    def _expand_chain(self, chain: tuple[str, ...] | list[str]) -> tuple[str, ...]:
+        parts = list(chain)
+        seen: set[str] = set()
+        for _ in range(8):
+            if not parts or parts[0] in seen:
+                break
+            head = parts[0]
+            alias = self.var_chains.get(head)
+            if alias is None or alias == (head,):
+                break
+            seen.add(head)
+            parts = [*alias, *parts[1:]]
+        return tuple(parts)
+
+    def _add_diagnostic(self, node: ast.AST, reason: str, message: str) -> None:
+        line = getattr(node, "lineno", None)
+        self.module.diagnostics.append(
+            CoverageDiagnostic(
+                file=self.rel_file,
+                line=line if isinstance(line, int) and line >= 1 else None,
+                reason=reason,
+                message=message,
+            )
+        )
 
     def _current_symbol(self) -> str:
         return self.scope_stack[-1]
@@ -300,6 +328,7 @@ class _PyModuleVisitor(ast.NodeVisitor):
             local = alias.asname or orig
             if orig == "*":
                 self.module.imports.append(ImportBinding(spec, "*", None, node.lineno))
+                self._add_diagnostic(node, "wildcard_import", "wildcard import encountered")
                 if at_top and spec:
                     self.module.reexports.append((None, spec, "*"))
                 continue
@@ -328,6 +357,18 @@ class _PyModuleVisitor(ast.NodeVisitor):
         if is_top_level:
             self.top_defs[node.name] = node
             self.module.exports[node.name] = node.name
+            if node.decorator_list or node.name in {
+                "main",
+                "handler",
+                "lambda_handler",
+                "run",
+                "cli",
+                "app",
+                "serve",
+                "entrypoint",
+                "index",
+            }:
+                self.module.entry_symbols.add(node.name)
         elif self.class_stack and not self.in_function:
             cls_method = f"{self.class_stack[-1]}.{node.name}"
             self.module.exports[cls_method] = cls_method
@@ -393,6 +434,10 @@ class _PyModuleVisitor(ast.NodeVisitor):
                             ctor_chain[0],
                             ".".join(ctor_chain[1:]),
                         )
+            elif rhs_chain := _attr_chain(node.value):
+                expanded = self._expand_chain(rhs_chain)
+                if expanded and expanded != (var_name,):
+                    self.var_chains[var_name] = expanded
 
         self.generic_visit(node)
 
@@ -436,40 +481,56 @@ class _PyModuleVisitor(ast.NodeVisitor):
         # Record consumer/intra-module calls for reachability.
         chain = _attr_chain(node.func)
         if chain:
-            if len(chain) == 1:
+            expanded = self._expand_chain(chain)
+            if len(expanded) == 1:
                 self.module.calls.append(
-                    SymbolCall(self._current_symbol(), chain[0], None, node.lineno)
+                    SymbolCall(self._current_symbol(), expanded[0], None, node.lineno)
                 )
-            elif len(chain) >= 2:
-                base = chain[0]
-                if base in self.instance_types:
-                    inst_base, inst_prefix = self.instance_types[base]
+            else:
+                base = expanded[0]
+                if len(chain) >= 2 and chain[0] in self.instance_types:
+                    inst_base, inst_prefix = self.instance_types[chain[0]]
+                    exp_inst = self._expand_chain((inst_base,))
                     member_tail = ".".join(chain[1:])
-                    full_member = f"{inst_prefix}.{member_tail}" if inst_prefix else member_tail
+                    parts = [
+                        *exp_inst[1:],
+                        *(inst_prefix.split(".") if inst_prefix else []),
+                        member_tail,
+                    ]
                     self.module.calls.append(
-                        SymbolCall(self._current_symbol(), inst_base, full_member, node.lineno)
+                        SymbolCall(
+                            self._current_symbol(), exp_inst[0], ".".join(parts), node.lineno
+                        )
                     )
                 else:
                     self.module.calls.append(
-                        SymbolCall(self._current_symbol(), base, ".".join(chain[1:]), node.lineno)
+                        SymbolCall(
+                            self._current_symbol(), base, ".".join(expanded[1:]), node.lineno
+                        )
                     )
         elif isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Call):
             ctor_chain = _attr_chain(node.func.value.func)
-            if ctor_chain and len(ctor_chain) == 1:
-                self.module.calls.append(
-                    SymbolCall(self._current_symbol(), ctor_chain[0], node.func.attr, node.lineno)
-                )
-            elif ctor_chain and len(ctor_chain) >= 2:
+            if ctor_chain:
+                expanded = self._expand_chain([*ctor_chain, node.func.attr])
                 self.module.calls.append(
                     SymbolCall(
                         self._current_symbol(),
-                        ctor_chain[0],
-                        f"{'.'.join(ctor_chain[1:])}.{node.func.attr}",
+                        expanded[0],
+                        ".".join(expanded[1:]) if len(expanded) > 1 else None,
                         node.lineno,
                     )
                 )
 
         mod, meth = self._resolve_call(node.func)
+
+        # Reflection / dynamic namespace dispatch.
+        if mod is None and meth in {"getattr", "setattr", "delattr"}:
+            self.module.has_dynamic_reflection = True
+            self._add_diagnostic(
+                node,
+                "reflection_or_dynamic_dispatch",
+                f"dynamic reflection builtin {meth}",
+            )
 
         # Dynamic import / dynamic eval detection.
         if mod is None and meth in _DYNAMIC_EVAL_BUILTINS:
@@ -477,10 +538,13 @@ class _PyModuleVisitor(ast.NodeVisitor):
                 is_lit = bool(node.args and _const_str(node.args[0]) is not None)
                 if not is_lit:
                     self.module.has_dynamic_import = True
+                    self._add_diagnostic(node, "dynamic_import", "dynamic __import__ call")
                 else:
                     lit = _const_str(node.args[0])
                     if lit is not None:
                         self.module.imports.append(ImportBinding(lit, "*", None, node.lineno))
+            else:
+                self._add_diagnostic(node, "dynamic_eval", f"dynamic evaluation builtin {meth}")
             direct_enc = any(_contains_encoded_expr(a) for a in node.args) or any(
                 _contains_encoded_expr(kw.value) for kw in node.keywords
             )
@@ -499,6 +563,7 @@ class _PyModuleVisitor(ast.NodeVisitor):
             lit = _const_str(node.args[0]) if node.args else None
             if lit is None:
                 self.module.has_dynamic_import = True
+                self._add_diagnostic(node, "dynamic_import", "dynamic importlib.import_module call")
             else:
                 self.module.imports.append(ImportBinding(lit, "*", None, node.lineno))
             self.generic_visit(node)
@@ -717,6 +782,15 @@ class _PyModuleVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Subscript(self, node: ast.Subscript) -> None:
+        if isinstance(node.value, ast.Call):
+            fn_chain = _attr_chain(node.value.func)
+            if fn_chain in (["globals"], ["locals"]):
+                self.module.has_dynamic_reflection = True
+                self._add_diagnostic(
+                    node,
+                    "reflection_or_dynamic_dispatch",
+                    f"dynamic {fn_chain[0]}() subscript dispatch",
+                )
         chain = _attr_chain(node.value)
         if chain == ["os", "environ"] or (
             chain is not None and self.sym_aliases.get(chain[0]) == ("os", "environ")
@@ -812,17 +886,27 @@ def parse_py_directory(
         max_files=max_files,
     )
     out.parse_result.parse_errors.extend(errors)
+    for rel_path, err_line, err_msg in errors:
+        out.parse_result.diagnostics.append(
+            diagnostic_from_parse_error(rel_path, err_line, err_msg)
+        )
 
     for rel_path, raw_bytes in loaded:
         out.parse_result.files_scanned += 1
         parsed, hooks, syntax_err = parse_py_source(rel_path, raw_bytes)
         out.parse_result.modules[rel_path] = parsed
         out.parse_result.findings.extend(parsed.findings)
+        out.parse_result.diagnostics.extend(parsed.diagnostics)
         out.hooks.update(hooks)
         if parsed.has_dynamic_import:
             out.parse_result.has_dynamic_import = True
+        if parsed.has_dynamic_reflection:
+            out.parse_result.has_dynamic_reflection = True
         if syntax_err is not None:
             err_line, err_msg = syntax_err
             out.parse_result.parse_errors.append((rel_path, err_line, err_msg))
+            out.parse_result.diagnostics.append(
+                diagnostic_from_parse_error(rel_path, err_line, err_msg)
+            )
 
     return out

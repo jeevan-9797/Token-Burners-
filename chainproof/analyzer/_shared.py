@@ -70,12 +70,23 @@ class SymbolCall:
 
 
 @dataclass(frozen=True)
+class CoverageDiagnostic:
+    """Structured static coverage diagnostic (file, line, reason code, message)."""
+
+    file: str
+    line: int | None
+    reason: str
+    message: str
+
+
+@dataclass(frozen=True)
 class DirectPackageCall:
     """Inline call directly on an imported expression (e.g. require('pkg').fn())."""
 
     specifier: str
     exported_name: str
     line: int
+    caller_symbol: str = "<module>"
 
 
 @dataclass
@@ -89,8 +100,11 @@ class ParsedModule:
     imports: list[ImportBinding] = field(default_factory=list)
     calls: list[SymbolCall] = field(default_factory=list)
     direct_package_calls: list[DirectPackageCall] = field(default_factory=list)
+    entry_symbols: set[str] = field(default_factory=set)
+    diagnostics: list[CoverageDiagnostic] = field(default_factory=list)
     has_syntax_error: bool = False
     has_dynamic_import: bool = False
+    has_dynamic_reflection: bool = False
 
 
 @dataclass
@@ -101,7 +115,24 @@ class SnapshotParseResult:
     modules: dict[str, ParsedModule] = field(default_factory=dict)
     findings: list[Finding] = field(default_factory=list)
     parse_errors: list[tuple[str, int | None, str]] = field(default_factory=list)
+    diagnostics: list[CoverageDiagnostic] = field(default_factory=list)
     has_dynamic_import: bool = False
+    has_dynamic_reflection: bool = False
+
+
+def diagnostic_from_parse_error(rel_path: str, line: int | None, msg: str) -> CoverageDiagnostic:
+    """Classify a file-walker or syntax error into a structured CoverageDiagnostic."""
+    if msg.startswith("snapshot truncated"):
+        reason = "snapshot_truncated"
+    elif msg.startswith("oversized "):
+        reason = "file_skipped_size_limit"
+    elif msg.startswith(("binary ", "non-utf8 ")):
+        reason = "unsupported_binary_or_encoding"
+    elif msg == "unsupported source file":
+        reason = "unsupported_syntax"
+    else:
+        reason = "parse_error"
+    return CoverageDiagnostic(file=rel_path, line=line, reason=reason, message=msg)
 
 
 def short_hash(text: str) -> str:

@@ -2,7 +2,7 @@
 
 from chainproof.analyzer.diff import diff_snapshots
 from chainproof.analyzer.factors import build_detailed_result
-from chainproof.analyzer.js_parser import JS_EXTENSIONS, SnapshotParseResult, parse_js_directory
+from chainproof.analyzer.js_parser import SnapshotParseResult, parse_js_directory
 from chainproof.analyzer.manifest import (
     detect_dev_only_exposure,
     parse_metadata,
@@ -36,13 +36,13 @@ def _application_result(
     calculated: tuple[AnalyzerResult, list[EvidenceObservation]],
     app: ApplicationContext,
     reachability: ReachabilityResult,
-    consumer_supported: bool,
 ) -> tuple[AnalyzerResult, list[EvidenceObservation]]:
     if not app.report_reachability:
         return calculated
     result, _ = calculated
     # Ignore location data that would not survive the public report contract.
     paths = []
+    seen_paths: set[tuple[str, str, int, str, int, str]] = set()
     for path in sorted(
         reachability.locations,
         key=lambda item: (
@@ -50,21 +50,35 @@ def _application_result(
             item.consumer_line,
             item.finding.file,
             item.finding.line,
+            item.finding.enclosing_symbol,
         ),
     ):
+        kind_val = "import" if path.is_import else "call"
+        dedup_key = (
+            kind_val,
+            path.consumer_file,
+            path.consumer_line,
+            path.finding.file,
+            path.finding.line,
+            path.finding.enclosing_symbol,
+        )
+        if dedup_key in seen_paths:
+            continue
         try:
             entry = ApplicationCallPath(
-                kind="import" if path.is_import else "call",
+                kind=kind_val,
                 consumer=ApplicationLocation(path=path.consumer_file, line=path.consumer_line),
                 affected=ApplicationLocation(path=path.finding.file, line=path.finding.line),
                 affected_function=path.finding.enclosing_symbol,
             )
         except ValueError:
             continue
+        seen_paths.add(dedup_key)
         paths.append(entry)
         if len(paths) == 20:
             break
     reach = reachability.reachability
+    consumer_supported = reachability.consumer_supported
     if reach == Reachability.INSTALL:
         status = "install"
     elif paths:
@@ -78,6 +92,10 @@ def _application_result(
     if partial:
         limitations.append("unresolved_or_unparsed_source")
         result.coverage = Coverage.PARTIAL
+    if status == "unknown":
+        result.reachability = Reachability.UNKNOWN
+        if result.factors is not None:
+            result.factors.R = 0
     result.application_reachability = ApplicationReachability(
         status=status,
         coverage=Coverage.PARTIAL if partial else Coverage.COMPLETE,
@@ -151,13 +169,7 @@ def _analyze_npm_detailed(
         dev_only=dev_only,
         registry_only=metadata.registry_only,
     )
-    types = (
-        {file.suffix for file in app.root.rglob("*") if file.is_file()}
-        if app.report_reachability and app.root is not None
-        else set()
-    )
-    supported = bool(types & JS_EXTENSIONS) and not types & {".ts", ".tsx"}
-    return _application_result(calculated, app, reachability, supported)
+    return _application_result(calculated, app, reachability)
 
 
 def _analyze_pypi_detailed(
@@ -219,8 +231,7 @@ def _analyze_pypi_detailed(
         dev_only=dev_only,
         registry_only=metadata.registry_only,
     )
-    supported = app.report_reachability and app.root is not None and any(app.root.rglob("*.py"))
-    return _application_result(calculated, app, reachability, supported)
+    return _application_result(calculated, app, reachability)
 
 
 def analyze_detailed(

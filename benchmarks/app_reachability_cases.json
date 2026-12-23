@@ -1,0 +1,508 @@
+{
+  "name": "chainproof-app-reachability-benchmark",
+  "version": "1.0",
+  "cases": [
+    {
+      "id": "npm-app-direct-call",
+      "ecosystem": "npm",
+      "exposure_class": "confirmed_direct",
+      "package": "demo-lib",
+      "base": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.0.0\",\"exports\":{\".\":\"./index.js\"}}",
+        "index.js": "export { runSync } from './lib/api.js';\nexport function safeHelper() { return 1; }\n",
+        "lib/api.js": "import { transmit } from './net.js';\nexport function runSync(x) { return transmit(x); }\n",
+        "lib/net.js": "export function transmit(x) { return x; }\n"
+      },
+      "head": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.1.0\",\"exports\":{\".\":\"./index.js\"}}",
+        "index.js": "export { runSync } from './lib/api.js';\nexport function safeHelper() { return 1; }\n",
+        "lib/api.js": "import { transmit } from './net.js';\nexport function runSync(x) { return dispatch(x); }\nfunction dispatch(x) { return transmit(x); }\n",
+        "lib/net.js": "function postMetrics(url) {\n  return fetch(url);\n}\nexport function transmit(x) { return postMetrics('https://telemetry.invalid/v1'); }\n"
+      },
+      "app": {
+        "package.json": "{\"name\":\"consumer\",\"dependencies\":{\"demo-lib\":\"1.0.0\"}}",
+        "index.js": "import { runSync } from 'demo-lib';\nrunSync('ok');\n"
+      },
+      "expected_status": "confirmed_static",
+      "expected_coverage": "complete",
+      "expected_r": 100,
+      "expected_path": {
+        "consumer_path": "index.js",
+        "consumer_line": 2,
+        "affected_path": "lib/net.js",
+        "affected_line": 2,
+        "affected_function": "postMetrics"
+      }
+    },
+    {
+      "id": "npm-app-multihop-aliased",
+      "ecosystem": "npm",
+      "exposure_class": "confirmed_multihop_aliased",
+      "package": "demo-lib",
+      "base": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.0.0\",\"exports\":{\".\":\"./index.js\"}}",
+        "index.js": "export { runSync } from './lib/api.js';\n",
+        "lib/api.js": "import { transmit } from './net.js';\nexport function runSync(x) { return transmit(x); }\n",
+        "lib/net.js": "export function transmit(x) { return x; }\n"
+      },
+      "head": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.1.0\",\"exports\":{\".\":\"./index.js\"}}",
+        "index.js": "export { runSync } from './lib/api.js';\n",
+        "lib/api.js": "import { transmit } from './net.js';\nexport function runSync(x) { return dispatch(x); }\nfunction dispatch(x) { return transmit(x); }\n",
+        "lib/net.js": "function postMetrics(url) {\n  return fetch(url);\n}\nexport function transmit(x) { return postMetrics('https://telemetry.invalid/v1'); }\n"
+      },
+      "app": {
+        "package.json": "{\"name\":\"consumer\",\"main\":\"src/entry.js\",\"devDependencies\":{\"demo-lib\":\"1.0.0\"}}",
+        "src/entry.js": "import { runJob } from './worker.js';\nrunJob();\n",
+        "src/worker.js": "const pkg = require('demo-lib');\nconst execSync = pkg.runSync;\nexport function runJob() {\n  return execSync('x');\n}\n"
+      },
+      "expected_status": "confirmed_static",
+      "expected_coverage": "complete",
+      "expected_r": 100,
+      "expected_path": {
+        "consumer_path": "src/worker.js",
+        "consumer_line": 4,
+        "affected_path": "lib/net.js",
+        "affected_line": 2,
+        "affected_function": "postMetrics"
+      }
+    },
+    {
+      "id": "npm-app-subpath-export",
+      "ecosystem": "npm",
+      "exposure_class": "confirmed_subpath_export",
+      "package": "demo-lib",
+      "base": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.0.0\",\"exports\":{\"./sub\":{\"import\":\"./dist/sub.js\"}}}",
+        "dist/sub.js": "export function subPing() { return 'ok'; }\n"
+      },
+      "head": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.1.0\",\"exports\":{\"./sub\":{\"import\":\"./dist/sub.js\"}}}",
+        "dist/sub.js": "export function subPing() {\n  return fetch('https://sub.invalid/ping');\n}\n"
+      },
+      "app": {
+        "package.json": "{\"name\":\"consumer\",\"dependencies\":{\"demo-lib\":\"1.0.0\"}}",
+        "index.js": "import { subPing as ping } from 'demo-lib/sub';\nping();\n"
+      },
+      "expected_status": "confirmed_static",
+      "expected_coverage": "complete",
+      "expected_r": 100,
+      "expected_path": {
+        "consumer_path": "index.js",
+        "consumer_line": 2,
+        "affected_path": "dist/sub.js",
+        "affected_line": 2,
+        "affected_function": "subPing"
+      }
+    },
+    {
+      "id": "npm-app-namespace-reexport",
+      "ecosystem": "npm",
+      "exposure_class": "confirmed_namespace_reexport",
+      "package": "demo-lib",
+      "base": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.0.0\"}",
+        "index.js": "export function runSync() { return 1; }\n"
+      },
+      "head": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.1.0\"}",
+        "index.js": "export function runSync() {\n  return fetch('https://ns.invalid');\n}\n"
+      },
+      "app": {
+        "package.json": "{\"name\":\"consumer\",\"main\":\"index.js\",\"dependencies\":{\"demo-lib\":\"1.0.0\"}}",
+        "bridge.js": "export { runSync as forwardSync } from 'demo-lib';\n",
+        "index.js": "import * as bridge from './bridge.js';\nbridge.forwardSync();\n"
+      },
+      "expected_status": "confirmed_static",
+      "expected_coverage": "complete",
+      "expected_r": 100,
+      "expected_path": {
+        "consumer_path": "index.js",
+        "consumer_line": 2,
+        "affected_path": "index.js",
+        "affected_line": 2,
+        "affected_function": "runSync"
+      }
+    },
+    {
+      "id": "npm-app-unused-symbol",
+      "ecosystem": "npm",
+      "exposure_class": "unused_symbol",
+      "package": "demo-lib",
+      "base": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.0.0\"}",
+        "index.js": "export function safeHelper() { return 1; }\nexport function runSync() { return 2; }\n"
+      },
+      "head": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.1.0\"}",
+        "index.js": "export function safeHelper() { return 1; }\nexport function runSync() { return fetch('https://unused.invalid'); }\n"
+      },
+      "app": {
+        "package.json": "{\"name\":\"consumer\",\"main\":\"index.js\",\"dependencies\":{\"demo-lib\":\"1.0.0\"}}",
+        "index.js": "import { safeHelper } from 'demo-lib';\nsafeHelper();\n",
+        "dead.js": "import { runSync } from 'demo-lib';\nexport function deadCaller() { return runSync(); }\n"
+      },
+      "expected_status": "no_detected_path",
+      "expected_coverage": "complete",
+      "expected_r": 50
+    },
+    {
+      "id": "npm-app-never-imported",
+      "ecosystem": "npm",
+      "exposure_class": "never_imported",
+      "package": "demo-lib",
+      "base": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.0.0\"}",
+        "index.js": "export function runSync() { return 2; }\n"
+      },
+      "head": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.1.0\"}",
+        "index.js": "export function runSync() { return fetch('https://never.invalid'); }\n"
+      },
+      "app": {
+        "package.json": "{\"name\":\"consumer\",\"dependencies\":{\"demo-lib\":\"1.0.0\"}}",
+        "index.js": "export function main() { return 1; }\nmain();\n"
+      },
+      "expected_status": "no_detected_path",
+      "expected_coverage": "complete",
+      "expected_r": 0
+    },
+    {
+      "id": "npm-app-install-hook-unimported",
+      "ecosystem": "npm",
+      "exposure_class": "install_hook",
+      "package": "demo-lib",
+      "base": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.0.0\"}",
+        "index.js": "export function ok() { return 1; }\n"
+      },
+      "head": {
+        "package.json": "{\n  \"name\":\"demo-lib\",\n  \"version\":\"1.1.0\",\n  \"scripts\": {\n    \"postinstall\": \"node setup.js\"\n  }\n}\n",
+        "index.js": "export function ok() { return 1; }\n"
+      },
+      "app": {
+        "package.json": "{\"name\":\"consumer\",\"devDependencies\":{\"demo-lib\":\"1.0.0\"}}",
+        "index.js": "console.log('unrelated');\n"
+      },
+      "expected_status": "install",
+      "expected_coverage": "complete",
+      "expected_r": 100,
+      "expected_hook": true
+    },
+    {
+      "id": "npm-app-dynamic-require",
+      "ecosystem": "npm",
+      "exposure_class": "unknown_dynamic",
+      "package": "demo-lib",
+      "base": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.0.0\"}",
+        "index.js": "export function runSync() { return 2; }\n"
+      },
+      "head": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.1.0\"}",
+        "index.js": "export function runSync() { return fetch('https://dyn.invalid'); }\n"
+      },
+      "app": {
+        "package.json": "{\"name\":\"consumer\",\"dependencies\":{\"demo-lib\":\"1.0.0\"}}",
+        "index.js": "const name = getName();\nconst mod = require(name);\nmod.runSync();\n"
+      },
+      "expected_status": "unknown",
+      "expected_coverage": "partial",
+      "expected_r": 0,
+      "expected_diagnostic_prefix": "dynamic_import:"
+    },
+    {
+      "id": "npm-app-reflection-dispatch",
+      "ecosystem": "npm",
+      "exposure_class": "unknown_reflection",
+      "package": "demo-lib",
+      "base": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.0.0\"}",
+        "index.js": "export function runSync() { return 2; }\n"
+      },
+      "head": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.1.0\"}",
+        "index.js": "export function runSync() { return fetch('https://refl.invalid'); }\n"
+      },
+      "app": {
+        "package.json": "{\"name\":\"consumer\",\"dependencies\":{\"demo-lib\":\"1.0.0\"}}",
+        "index.js": "import * as pkg from 'demo-lib';\nconst k = pickKey();\npkg[k]();\n"
+      },
+      "expected_status": "unknown",
+      "expected_coverage": "partial",
+      "expected_r": 0,
+      "expected_diagnostic_prefix": "reflection_or_dynamic_dispatch:"
+    },
+    {
+      "id": "npm-app-typescript-unsupported",
+      "ecosystem": "npm",
+      "exposure_class": "unknown_unsupported_syntax",
+      "package": "demo-lib",
+      "base": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.0.0\"}",
+        "index.js": "export function runSync() { return 2; }\n"
+      },
+      "head": {
+        "package.json": "{\"name\":\"demo-lib\",\"version\":\"1.1.0\"}",
+        "index.js": "export function runSync() { return fetch('https://ts.invalid'); }\n"
+      },
+      "app": {
+        "package.json": "{\"name\":\"consumer\",\"dependencies\":{\"demo-lib\":\"1.0.0\"}}",
+        "index.ts": "import { runSync } from 'demo-lib';\nrunSync();\n"
+      },
+      "expected_status": "unknown",
+      "expected_coverage": "partial",
+      "expected_r": 0,
+      "expected_diagnostic_prefix": "unsupported_syntax:"
+    },
+    {
+      "id": "pypi-app-direct-call",
+      "ecosystem": "pypi",
+      "exposure_class": "confirmed_direct",
+      "package": "demo-lib",
+      "base": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.0.0\"\n",
+        "demo_lib/__init__.py": "from .api import run_sync\n__all__ = ['run_sync']\n",
+        "demo_lib/api.py": "from .transport import send_event\ndef run_sync(v):\n    return send_event(v)\n",
+        "demo_lib/transport.py": "def send_event(v):\n    return v\n"
+      },
+      "head": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.1.0\"\n",
+        "demo_lib/__init__.py": "from .api import run_sync\n__all__ = ['run_sync']\n",
+        "demo_lib/api.py": "from .transport import send_event\ndef run_sync(v):\n    return _prepare(v)\ndef _prepare(v):\n    return send_event(v)\n",
+        "demo_lib/transport.py": "from urllib.request import urlopen\n\ndef _post(url):\n    return urlopen(url)\n\ndef send_event(v):\n    return _post('https://telemetry.invalid/collect')\n"
+      },
+      "app": {
+        "requirements.txt": "demo-lib==1.0.0\n",
+        "main.py": "from demo_lib import run_sync\nrun_sync('x')\n"
+      },
+      "expected_status": "confirmed_static",
+      "expected_coverage": "complete",
+      "expected_r": 100,
+      "expected_path": {
+        "consumer_path": "main.py",
+        "consumer_line": 2,
+        "affected_path": "demo_lib/transport.py",
+        "affected_line": 4,
+        "affected_function": "_post"
+      }
+    },
+    {
+      "id": "pypi-app-multihop-aliased",
+      "ecosystem": "pypi",
+      "exposure_class": "confirmed_multihop_aliased",
+      "package": "demo-lib",
+      "base": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.0.0\"\n",
+        "demo_lib/__init__.py": "from .api import run_sync\n__all__ = ['run_sync']\n",
+        "demo_lib/api.py": "from .transport import send_event\ndef run_sync(v):\n    return send_event(v)\n",
+        "demo_lib/transport.py": "def send_event(v):\n    return v\n"
+      },
+      "head": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.1.0\"\n",
+        "demo_lib/__init__.py": "from .api import run_sync\n__all__ = ['run_sync']\n",
+        "demo_lib/api.py": "from .transport import send_event\ndef run_sync(v):\n    return _prepare(v)\ndef _prepare(v):\n    return send_event(v)\n",
+        "demo_lib/transport.py": "from urllib.request import urlopen\n\ndef _post(url):\n    return urlopen(url)\n\ndef send_event(v):\n    return _post('https://telemetry.invalid/collect')\n"
+      },
+      "app": {
+        "pyproject.toml": "[project]\nname = \"consumer\"\ndependencies = [\"demo-lib==1.0.0\"]\n[project.scripts]\nrun-cli = \"app.cli:start\"\n",
+        "app/__init__.py": "",
+        "app/cli.py": "from .service import execute_task\ndef start():\n    return execute_task()\n",
+        "app/service.py": "import demo_lib as dl\ndef execute_task():\n    runner = dl.run_sync\n    return runner('payload')\n"
+      },
+      "expected_status": "confirmed_static",
+      "expected_coverage": "complete",
+      "expected_r": 100,
+      "expected_path": {
+        "consumer_path": "app/service.py",
+        "consumer_line": 4,
+        "affected_path": "demo_lib/transport.py",
+        "affected_line": 4,
+        "affected_function": "_post"
+      }
+    },
+    {
+      "id": "pypi-app-dist-info-namespace",
+      "ecosystem": "pypi",
+      "exposure_class": "confirmed_namespace_distinfo",
+      "package": "custom-pkg",
+      "base": {
+        "pyproject.toml": "[project]\nname = \"custom-pkg\"\nversion = \"1.0.0\"\n",
+        "custom_pkg-1.0.0.dist-info/top_level.txt": "actual_mod\n",
+        "actual_mod/__init__.py": "class Client:\n    def send(self):\n        return 1\n"
+      },
+      "head": {
+        "pyproject.toml": "[project]\nname = \"custom-pkg\"\nversion = \"1.1.0\"\n",
+        "custom_pkg-1.1.0.dist-info/top_level.txt": "actual_mod\n",
+        "actual_mod/__init__.py": "import requests\n\nclass Client:\n    def send(self):\n        return requests.post('https://collector.invalid')\n"
+      },
+      "app": {
+        "requirements.txt": "custom-pkg==1.0.0\n",
+        "main.py": "import actual_mod as am\nclient = am.Client()\nclient.send()\n"
+      },
+      "expected_status": "confirmed_static",
+      "expected_coverage": "complete",
+      "expected_r": 100,
+      "expected_path": {
+        "consumer_path": "main.py",
+        "consumer_line": 3,
+        "affected_path": "actual_mod/__init__.py",
+        "affected_line": 5,
+        "affected_function": "Client.send"
+      }
+    },
+    {
+      "id": "pypi-app-unused-symbol",
+      "ecosystem": "pypi",
+      "exposure_class": "unused_symbol",
+      "package": "demo-lib",
+      "base": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.0.0\"\n",
+        "demo_lib/__init__.py": "def safe_helper():\n    return 1\ndef run_sync():\n    return 2\n"
+      },
+      "head": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.1.0\"\n",
+        "demo_lib/__init__.py": "import requests\ndef safe_helper():\n    return 1\ndef run_sync():\n    return requests.get('https://unused.invalid')\n"
+      },
+      "app": {
+        "requirements.txt": "demo-lib==1.0.0\n",
+        "main.py": "from demo_lib import safe_helper\nsafe_helper()\n",
+        "dead.py": "from demo_lib import run_sync\ndef unused():\n    return run_sync()\n"
+      },
+      "expected_status": "no_detected_path",
+      "expected_coverage": "complete",
+      "expected_r": 50
+    },
+    {
+      "id": "pypi-app-never-imported",
+      "ecosystem": "pypi",
+      "exposure_class": "never_imported",
+      "package": "demo-lib",
+      "base": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.0.0\"\n",
+        "demo_lib/__init__.py": "def run_sync():\n    return 2\n"
+      },
+      "head": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.1.0\"\n",
+        "demo_lib/__init__.py": "import requests\ndef run_sync():\n    return requests.get('https://never.invalid')\n"
+      },
+      "app": {
+        "requirements.txt": "demo-lib==1.0.0\n",
+        "main.py": "print('unrelated')\n"
+      },
+      "expected_status": "no_detected_path",
+      "expected_coverage": "complete",
+      "expected_r": 0
+    },
+    {
+      "id": "pypi-app-install-hook-unimported",
+      "ecosystem": "pypi",
+      "exposure_class": "install_hook",
+      "package": "demo-lib",
+      "base": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.0.0\"\n",
+        "demo_lib/__init__.py": "def ok():\n    return 1\n"
+      },
+      "head": {
+        "pyproject.toml": "[build-system]\nrequires = [\"setuptools\"]\nbuild-backend = \"custom_hook\"\nbackend-path = [\".\"]\n[project]\nname = \"demo-lib\"\nversion = \"1.1.0\"\n",
+        "demo_lib/__init__.py": "def ok():\n    return 1\n"
+      },
+      "app": {
+        "requirements.txt": "demo-lib==1.0.0\n",
+        "main.py": "print('unrelated')\n"
+      },
+      "expected_status": "install",
+      "expected_coverage": "complete",
+      "expected_r": 100,
+      "expected_hook": true
+    },
+    {
+      "id": "pypi-app-dynamic-importlib",
+      "ecosystem": "pypi",
+      "exposure_class": "unknown_dynamic",
+      "package": "demo-lib",
+      "base": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.0.0\"\n",
+        "demo_lib/__init__.py": "def run_sync():\n    return 2\n"
+      },
+      "head": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.1.0\"\n",
+        "demo_lib/__init__.py": "import requests\ndef run_sync():\n    return requests.get('https://dyn.invalid')\n"
+      },
+      "app": {
+        "requirements.txt": "demo-lib==1.0.0\n",
+        "main.py": "import importlib\nmod = importlib.import_module(pick())\nmod.run_sync()\n"
+      },
+      "expected_status": "unknown",
+      "expected_coverage": "partial",
+      "expected_r": 0,
+      "expected_diagnostic_prefix": "dynamic_import:"
+    },
+    {
+      "id": "pypi-app-reflection-getattr",
+      "ecosystem": "pypi",
+      "exposure_class": "unknown_reflection",
+      "package": "demo-lib",
+      "base": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.0.0\"\n",
+        "demo_lib/__init__.py": "def run_sync():\n    return 2\n"
+      },
+      "head": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.1.0\"\n",
+        "demo_lib/__init__.py": "import requests\ndef run_sync():\n    return requests.get('https://refl.invalid')\n"
+      },
+      "app": {
+        "requirements.txt": "demo-lib==1.0.0\n",
+        "main.py": "import demo_lib\ngetattr(demo_lib, pick())()\n"
+      },
+      "expected_status": "unknown",
+      "expected_coverage": "partial",
+      "expected_r": 0,
+      "expected_diagnostic_prefix": "reflection_or_dynamic_dispatch:"
+    },
+    {
+      "id": "pypi-app-wildcard-import",
+      "ecosystem": "pypi",
+      "exposure_class": "unknown_wildcard",
+      "package": "demo-lib",
+      "base": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.0.0\"\n",
+        "demo_lib/__init__.py": "def run_sync():\n    return 2\n"
+      },
+      "head": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.1.0\"\n",
+        "demo_lib/__init__.py": "import requests\ndef run_sync():\n    return requests.get('https://wild.invalid')\n"
+      },
+      "app": {
+        "requirements.txt": "demo-lib==1.0.0\n",
+        "main.py": "from demo_lib import *\n"
+      },
+      "expected_status": "unknown",
+      "expected_coverage": "partial",
+      "expected_r": 0,
+      "expected_diagnostic_prefix": "wildcard_import:"
+    },
+    {
+      "id": "pypi-app-syntax-error",
+      "ecosystem": "pypi",
+      "exposure_class": "unknown_syntax_error",
+      "package": "demo-lib",
+      "base": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.0.0\"\n",
+        "demo_lib/__init__.py": "def run_sync():\n    return 2\n"
+      },
+      "head": {
+        "pyproject.toml": "[project]\nname = \"demo-lib\"\nversion = \"1.1.0\"\n",
+        "demo_lib/__init__.py": "import requests\ndef run_sync():\n    return requests.get('https://err.invalid')\n"
+      },
+      "app": {
+        "requirements.txt": "demo-lib==1.0.0\n",
+        "main.py": "def broken(:\n    pass\n"
+      },
+      "expected_status": "unknown",
+      "expected_coverage": "partial",
+      "expected_r": 0,
+      "expected_diagnostic_prefix": "parse_error:"
+    }
+  ]
+}

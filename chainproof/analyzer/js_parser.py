@@ -8,6 +8,7 @@ import tree_sitter_javascript
 from chainproof.analyzer._shared import (
     DEFAULT_MAX_FILE_BYTES,
     DEFAULT_MAX_FILES_PER_SNAPSHOT,
+    CoverageDiagnostic,
     DirectPackageCall,
     Finding,
     ImportBinding,
@@ -15,6 +16,7 @@ from chainproof.analyzer._shared import (
     SnapshotParseResult,
     SymbolCall,
     collect_snapshot_text_files,
+    diagnostic_from_parse_error,
 )
 from chainproof.analyzer._shared import is_long_encoded_literal as _is_long_encoded_literal
 from chainproof.analyzer._shared import match_credential_token as _match_credential_token
@@ -260,6 +262,7 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
     mod_aliases: dict[str, str] = {}
     sym_aliases: dict[str, tuple[str, str]] = {}
     prop_aliases: dict[str, tuple[str, str]] = {}
+    var_chains: dict[str, tuple[str, ...]] = {}
     env_aliases: set[str] = set()
     scope_stack: list[str] = ["<module>"]
     handled_encoded_nodes: set[tuple[int, int]] = set()
@@ -267,6 +270,30 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
 
     def current_symbol() -> str:
         return scope_stack[-1]
+
+    def expand_chain(chain: tuple[str, ...] | list[str]) -> tuple[str, ...]:
+        parts = list(chain)
+        seen: set[str] = set()
+        for _ in range(8):
+            if not parts or parts[0] in seen:
+                break
+            head = parts[0]
+            alias = var_chains.get(head)
+            if alias is None or alias == (head,):
+                break
+            seen.add(head)
+            parts = [*alias, *parts[1:]]
+        return tuple(parts)
+
+    def add_diagnostic(node: tree_sitter.Node, reason: str, message: str) -> None:
+        module.diagnostics.append(
+            CoverageDiagnostic(
+                file=rel_file,
+                line=node.start_point[0] + 1,
+                reason=reason,
+                message=message,
+            )
+        )
 
     def add_finding(
         *,
@@ -333,6 +360,7 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
         spec = _extract_string_literal(src_node, source_bytes)
         if spec is None:
             module.has_dynamic_import = True
+            add_diagnostic(node, "dynamic_import", "dynamic import source expression")
             return
         norm_spec = _normalize_module_spec(spec)
         line = node.start_point[0] + 1
@@ -371,11 +399,13 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
             not c.is_named and _node_text(c, source_bytes) == "default" for c in node.children
         )
         if source_spec is not None:
+            line = node.start_point[0] + 1
             export_clause = next(
                 (c for c in node.named_children if c.type == "export_clause"), None
             )
             if export_clause is None:
                 module.reexports.append((None, source_spec, "*"))
+                module.imports.append(ImportBinding(source_spec, "*", None, line))
             else:
                 for spec_node in export_clause.named_children:
                     if spec_node.type != "export_specifier":
@@ -385,6 +415,7 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
                     exp_name = _node_text(alias_node, source_bytes) if alias_node else orig
                     if orig and exp_name:
                         module.reexports.append((exp_name, source_spec, orig))
+                        module.imports.append(ImportBinding(source_spec, orig, exp_name, line))
             return
 
         for child in node.named_children:
@@ -519,11 +550,17 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
                 req_spec, is_dyn = _extract_require_spec(node, source_bytes)
                 if is_dyn:
                     module.has_dynamic_import = True
+                    add_diagnostic(node, "dynamic_import", "dynamic require expression")
                 elif req_spec is not None:
                     parent = node.parent
                     if parent is not None and parent.type == "call_expression":
                         module.direct_package_calls.append(
-                            DirectPackageCall(req_spec, "default", node.start_point[0] + 1)
+                            DirectPackageCall(
+                                req_spec,
+                                "default",
+                                node.start_point[0] + 1,
+                                current_symbol(),
+                            )
                         )
                     if parent is None or parent.type != "variable_declarator":
                         module.imports.append(
@@ -534,6 +571,7 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
             if target_unwrapped.type == "import":
                 if not args or _extract_string_literal(args[0], source_bytes) is None:
                     module.has_dynamic_import = True
+                    add_diagnostic(node, "dynamic_import", "dynamic import expression")
                 else:
                     lit = _extract_string_literal(args[0], source_bytes)
                     if lit is not None:
@@ -562,30 +600,115 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
                     )
                     if prop:
                         module.direct_package_calls.append(
-                            DirectPackageCall(req_spec, prop, node.start_point[0] + 1)
+                            DirectPackageCall(
+                                req_spec,
+                                prop,
+                                node.start_point[0] + 1,
+                                current_symbol(),
+                            )
+                        )
+                    elif target_unwrapped.type == "subscript_expression":
+                        module.has_dynamic_reflection = True
+                        add_diagnostic(
+                            node,
+                            "reflection_or_dynamic_dispatch",
+                            "computed property call on imported module",
                         )
 
-        # Record consumer/intra-package symbol calls.
-        if not is_new and target_unwrapped is not None:
-            if target_unwrapped.type == "identifier":
+        # Record consumer/intra-package symbol calls and dynamic reflection/dispatch.
+        if target_unwrapped is not None:
+            if not is_new and target_unwrapped.type == "identifier":
                 callee_name = _node_text(target_unwrapped, source_bytes)
-                if callee_name in prop_aliases:
+                expanded = expand_chain((callee_name,))
+                if len(expanded) >= 2:
+                    module.calls.append(
+                        SymbolCall(
+                            current_symbol(),
+                            expanded[0],
+                            ".".join(expanded[1:]),
+                            node.start_point[0] + 1,
+                        )
+                    )
+                elif callee_name in prop_aliases:
                     base, mem = prop_aliases[callee_name]
                     module.calls.append(
                         SymbolCall(current_symbol(), base, mem, node.start_point[0] + 1)
                     )
                 else:
                     module.calls.append(
-                        SymbolCall(current_symbol(), callee_name, None, node.start_point[0] + 1)
+                        SymbolCall(current_symbol(), expanded[0], None, node.start_point[0] + 1)
                     )
-            elif target_unwrapped.type in {"member_expression", "subscript_expression"}:
+            elif not is_new and target_unwrapped.type in {
+                "member_expression",
+                "subscript_expression",
+            }:
+                if (
+                    target_unwrapped.type == "subscript_expression"
+                    and _extract_string_literal(
+                        target_unwrapped.child_by_field_name("index"), source_bytes
+                    )
+                    is None
+                ):
+                    module.has_dynamic_reflection = True
+                    add_diagnostic(
+                        node,
+                        "reflection_or_dynamic_dispatch",
+                        "computed dynamic property dispatch",
+                    )
                 chain = _member_chain(target_unwrapped, source_bytes)
                 if chain and len(chain) >= 2:
+                    if chain == ["Reflect", "apply"] or chain == ["Reflect", "construct"]:
+                        module.has_dynamic_reflection = True
+                        add_diagnostic(
+                            node,
+                            "reflection_or_dynamic_dispatch",
+                            f"dynamic reflection call {'.'.join(chain)}",
+                        )
+                    expanded = expand_chain(chain)
                     module.calls.append(
                         SymbolCall(
-                            current_symbol(), chain[0], ".".join(chain[1:]), node.start_point[0] + 1
+                            current_symbol(),
+                            expanded[0],
+                            ".".join(expanded[1:]),
+                            node.start_point[0] + 1,
                         )
                     )
+                elif target_unwrapped.type == "member_expression":
+                    obj = _unwrap_parens(target_unwrapped.child_by_field_name("object"))
+                    prop = _node_text(
+                        target_unwrapped.child_by_field_name("property"), source_bytes
+                    )
+                    if obj is not None and obj.type == "new_expression" and prop:
+                        ctor_chain = _member_chain(
+                            obj.child_by_field_name("constructor"), source_bytes
+                        )
+                        if ctor_chain:
+                            expanded = expand_chain([*ctor_chain, prop])
+                            module.calls.append(
+                                SymbolCall(
+                                    current_symbol(),
+                                    expanded[0],
+                                    ".".join(expanded[1:]),
+                                    node.start_point[0] + 1,
+                                )
+                            )
+            elif is_new:
+                ctor_chain = _member_chain(target_unwrapped, source_bytes)
+                if ctor_chain:
+                    expanded = expand_chain(ctor_chain)
+                    if len(expanded) >= 2:
+                        module.calls.append(
+                            SymbolCall(
+                                current_symbol(),
+                                expanded[0],
+                                ".".join(expanded[1:]),
+                                node.start_point[0] + 1,
+                            )
+                        )
+                    else:
+                        module.calls.append(
+                            SymbolCall(current_symbol(), expanded[0], None, node.start_point[0] + 1)
+                        )
 
         mod_name, method = resolve_call_target(target_node)
 
@@ -602,6 +725,7 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
                 else ("new Function" if method == "Function" else "eval")
             )
             direct_enc = any(_contains_encoded_arg(arg, source_bytes) for arg in args)
+            add_diagnostic(node, "dynamic_eval", f"dynamic code evaluation ({eval_id})")
             add_finding(
                 kind="obfuscation",
                 node=node,
@@ -611,6 +735,14 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
                 has_direct_encoded_arg=direct_enc,
             )
             return
+
+        if mod_name == "Reflect" and method in {"apply", "construct", "get", "set"}:
+            module.has_dynamic_reflection = True
+            add_diagnostic(
+                node,
+                "reflection_or_dynamic_dispatch",
+                f"dynamic reflection call Reflect.{method}",
+            )
 
         # Encoded decode calls (Buffer.from(..., 'base64'|'hex'), atob(...)).
         if not is_new:
@@ -831,9 +963,43 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
                 )
                 if req_spec is not None:
                     bind_require_target(lhs, req_spec, node.start_point[0] + 1)
-                elif rhs is not None and rhs.type == "member_expression":
+                elif rhs is not None and rhs.type == "identifier":
+                    rhs_name = _node_text(rhs, source_bytes)
+                    if lhs is not None and lhs.type == "identifier":
+                        local = _node_text(lhs, source_bytes)
+                        if rhs_name in mod_aliases:
+                            mod_aliases[local] = mod_aliases[rhs_name]
+                        if rhs_name in sym_aliases:
+                            sym_aliases[local] = sym_aliases[rhs_name]
+                        var_chains[local] = expand_chain((rhs_name,))
+                    elif lhs is not None and lhs.type == "object_pattern":
+                        base_chain = expand_chain((rhs_name,))
+                        for item in lhs.named_children:
+                            if item.type == "shorthand_property_identifier_pattern":
+                                ident = _node_text(item, source_bytes)
+                                var_chains[ident] = (*base_chain, ident)
+                            elif item.type == "pair_pattern":
+                                k_node = item.child_by_field_name("key")
+                                v_node = item.child_by_field_name("value")
+                                k_name = _extract_string_literal(
+                                    k_node, source_bytes
+                                ) or _node_text(k_node, source_bytes)
+                                if k_name and v_node is not None and v_node.type == "identifier":
+                                    var_chains[_node_text(v_node, source_bytes)] = (
+                                        *base_chain,
+                                        k_name,
+                                    )
+                elif rhs is not None and rhs.type == "new_expression":
+                    ctor_chain = _member_chain(rhs.child_by_field_name("constructor"), source_bytes)
+                    if ctor_chain and lhs is not None and lhs.type == "identifier":
+                        var_chains[_node_text(lhs, source_bytes)] = expand_chain(ctor_chain)
+                elif rhs is not None and rhs.type in {"member_expression", "subscript_expression"}:
                     obj = _unwrap_parens(rhs.child_by_field_name("object"))
-                    prop = _node_text(rhs.child_by_field_name("property"), source_bytes)
+                    prop = (
+                        _node_text(rhs.child_by_field_name("property"), source_bytes)
+                        if rhs.type == "member_expression"
+                        else _extract_string_literal(rhs.child_by_field_name("index"), source_bytes)
+                    )
                     sub_spec, _ = _extract_require_spec(obj, source_bytes)
                     if sub_spec is not None and prop:
                         norm_sub = _normalize_module_spec(sub_spec)
@@ -887,7 +1053,35 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
                             and lhs.type == "identifier"
                         ):
                             local = _node_text(lhs, source_bytes)
-                            prop_aliases[local] = (rhs_chain[0], ".".join(rhs_chain[1:]))
+                            expanded = expand_chain(rhs_chain)
+                            var_chains[local] = expanded
+                            prop_aliases[local] = (expanded[0], ".".join(expanded[1:]))
+                        elif (
+                            rhs_chain
+                            and len(rhs_chain) >= 2
+                            and lhs is not None
+                            and lhs.type == "object_pattern"
+                        ):
+                            base_chain = expand_chain(rhs_chain)
+                            for item in lhs.named_children:
+                                if item.type == "shorthand_property_identifier_pattern":
+                                    ident = _node_text(item, source_bytes)
+                                    var_chains[ident] = (*base_chain, ident)
+                                elif item.type == "pair_pattern":
+                                    k_node = item.child_by_field_name("key")
+                                    v_node = item.child_by_field_name("value")
+                                    k_name = _extract_string_literal(
+                                        k_node, source_bytes
+                                    ) or _node_text(k_node, source_bytes)
+                                    if (
+                                        k_name
+                                        and v_node is not None
+                                        and v_node.type == "identifier"
+                                    ):
+                                        var_chains[_node_text(v_node, source_bytes)] = (
+                                            *base_chain,
+                                            k_name,
+                                        )
             elif node.type in {"call_expression", "new_expression"}:
                 inspect_call_or_new(node)
             elif node.type in {"member_expression", "subscript_expression"}:
@@ -956,6 +1150,8 @@ def parse_js_source(rel_file: str, source_bytes: bytes) -> ParsedJsModule:
                 scope_stack.pop()
 
     visit(root)
+    module.entry_symbols.add("<module>")
+    module.entry_symbols.update(module.exports.values())
     return module
 
 
@@ -977,14 +1173,22 @@ def parse_js_directory(
         max_files=max_files,
     )
     result.parse_errors.extend(errors)
+    for rel_path, err_line, err_msg in errors:
+        result.diagnostics.append(diagnostic_from_parse_error(rel_path, err_line, err_msg))
     for rel_path, raw_bytes in loaded:
         result.files_scanned += 1
         parsed = parse_js_source(rel_path, raw_bytes)
         result.modules[rel_path] = parsed
         result.findings.extend(parsed.findings)
+        result.diagnostics.extend(parsed.diagnostics)
         if parsed.has_dynamic_import:
             result.has_dynamic_import = True
+        if parsed.has_dynamic_reflection:
+            result.has_dynamic_reflection = True
         if parsed.has_syntax_error:
             result.parse_errors.append((rel_path, None, "malformed javascript syntax"))
+            result.diagnostics.append(
+                diagnostic_from_parse_error(rel_path, None, "malformed javascript syntax")
+            )
 
     return result
