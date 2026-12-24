@@ -8,6 +8,7 @@ on:
       - 'release/e2e-final-audit'
       - 'deployment/vercel'
       - 'feat/app-aware-backend'
+      - 'integration/app-aware'
 
 permissions:
   contents: read
