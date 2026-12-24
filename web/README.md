@@ -51,3 +51,14 @@ To use another backend, copy `.env.example` to `.env` and change `VITE_API_BASE_
 - "Why it matters" text is fixed per finding type in `src/lib/presentation.ts`.
 - Benchmark numbers are a saved copy in `src/data/benchmark.json` from backend commit `b39f224`. The API does not serve them, so update the file if the benchmark changes.
 - Known-vulnerability results need `CHAINPROOF_ADVISORY_LOOKUP_ENABLED=true` in the backend `.env`, plus Docker and internet access.
+
+## Application scans
+
+`/application` checks whether a dependency update reaches a user's own code. It follows
+`docs/APPLICATION_AWARE_API.md` and needs a backend that includes `/v1/application-scans/*`.
+
+- **ZIP:** the browser lists direct dependencies and sends only supported source files and manifests.
+- **GitHub:** the browser resolves a branch or tag to one commit through `api.github.com` and reads
+  its manifests from `raw.githubusercontent.com`. The scan server then downloads that commit itself.
+- **Browser test:** start an application-aware backend on port 8000, then run
+  `npx playwright test application` with `CHAINPROOF_APPLICATION_E2E=true`.

@@ -2,7 +2,7 @@ name: Verify cloud adapters
 
 on:
   push:
-    branches: ['deployment/vercel']
+    branches: ['deployment/vercel', 'feat/app-aware-backend', 'integration/app-aware', 'main']
 
 permissions:
   contents: read

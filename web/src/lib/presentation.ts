@@ -1,4 +1,4 @@
-import type { DependencyReport, Evidence, ScanReport } from "../api/types";
+import type { ApplicationSource, DependencyReport, Evidence, ScanReport } from "../api/types";
 
 export const ecosystemName = { npm: "npm", pypi: "PyPI" } as const;
 
@@ -19,13 +19,25 @@ export function isDemo(report: ScanReport): boolean {
 
 export function sourceLabel(report: ScanReport): string {
   if (isDemo(report)) return "Demo data";
+  if (report.application_source) return "Application scan";
   return report.source_mode === "registry" ? "Live registry" : "Local snapshot";
 }
 
-/** The API ends summaries with evidence references such as "(package.json:5; e1)". */
+export function applicationSource({ kind, commit, manifest }: ApplicationSource): string {
+  const origin = kind === "github" ? `GitHub commit ${commit?.slice(0, 7) ?? "not stated"}` : "Uploaded ZIP";
+  return `${origin}, installed version from ${manifest}`;
+}
+
+/**
+ * Summaries hold evidence references such as "(package.json:5; e1)". Application scans add a second
+ * sentence about reach, which the Reach section already explains.
+ */
 export function headline(report: DependencyReport): string {
-  const summary = report.explanation?.summary.replace(/ \([^()]*(?:\([^()]*\)[^()]*)*\be\d+\)(?=\.?$)/, "");
-  return summary || "Review the evidence for this update.";
+  const summary = report.explanation?.summary.replace(
+    / \([^()]*(?:\([^()]*\)[^()]*)*\be\d+\)(?=\.?(?: |$))/, "",
+  );
+  if (!summary) return "Review the evidence for this update.";
+  return report.application_reachability ? summary.split(/(?<=\.) (?=[A-Z])/, 1)[0]! : summary;
 }
 
 export function changeTag({ message }: Evidence): "added" | "changed" | null {

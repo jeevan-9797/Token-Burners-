@@ -9,7 +9,7 @@
   },
   "rewrites": [
     { "source": "/health", "destination": "/api/index" },
-    { "source": "/v1/:path*", "destination": "/api/index" },
+    { "source": "/v1/(.*)?", "destination": "/api/index" },
     { "source": "/((?!assets/|api/).*)", "destination": "/index.html" }
   ],
   "headers": [

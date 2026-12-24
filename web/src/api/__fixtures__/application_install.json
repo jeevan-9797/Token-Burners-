@@ -1,0 +1,206 @@
+{
+  "schema_version": "1.0",
+  "scan_id": "26483bc7-de2a-48a8-9701-71e12fcd8693",
+  "case_id": "registry",
+  "synthetic": false,
+  "decision": "WARN",
+  "dependencies": [
+    {
+      "dependency": {
+        "package_id": "npm:node-fetch",
+        "package": "node-fetch",
+        "ecosystem": "npm",
+        "install_path": "node_modules/node-fetch",
+        "change": "upgrade",
+        "old": "1.7.3",
+        "new": "2.6.0"
+      },
+      "coverage": "complete",
+      "reachability": "install",
+      "factors": {
+        "C": 100,
+        "P": 0,
+        "R": 100,
+        "O": 0,
+        "E": 100
+      },
+      "score": 65,
+      "decision": "WARN",
+      "reasons": [
+        "REVIEW_SCORE",
+        "NEW_HOOK"
+      ],
+      "evidence": [
+        {
+          "path": "lib/index.es.js",
+          "line": 1528,
+          "message": "new network call"
+        },
+        {
+          "path": "lib/index.mjs",
+          "line": 1526,
+          "message": "new network call"
+        },
+        {
+          "path": "package.json",
+          "line": 19,
+          "message": "new prepare hook",
+          "lifecycle_hook": "prepare"
+        }
+      ],
+      "new_capabilities": [
+        "NEW_HOOK",
+        "NEW_NETWORK_ACCESS"
+      ],
+      "artifacts": [
+        {
+          "ecosystem": "npm",
+          "package": "node-fetch",
+          "version": "1.7.3",
+          "sha256": "d89cdf134dc5ffcbba8b4cb825eb934119de7d6137c5a07b0b76afee1667e664",
+          "integrity": "verified",
+          "verified_against": [
+            "registry"
+          ],
+          "source": "registry.npmjs.org"
+        },
+        {
+          "ecosystem": "npm",
+          "package": "node-fetch",
+          "version": "2.6.0",
+          "sha256": "76042fa91435241c7c5c8bb466e7958c286818efc447745a0d917135b9a6002e",
+          "integrity": "verified",
+          "verified_against": [
+            "registry"
+          ],
+          "source": "registry.npmjs.org"
+        }
+      ],
+      "severity": "warning",
+      "remediation": "Review evidence and coverage before approving the update.",
+      "explanation": {
+        "summary": "This update adds an install step (lib/index.es.js:1528; lib/index.mjs:1526; package.json:19 (prepare); e1, e2, e3).",
+        "action": "Review evidence and coverage before approving the update.",
+        "source": "template"
+      },
+      "security_mappings": [
+        {
+          "framework": "OWASP Top 10:2025",
+          "identifier": "A03:2025",
+          "title": "Software Supply Chain Failures",
+          "status": "implemented",
+          "justification": "The update introduced behavior or changed comparable provenance.",
+          "reference_url": "https://top10.owasp.org/2025/A03_2025-Software_Supply_Chain_Failures/",
+          "evidence": [
+            {
+              "path": "lib/index.es.js",
+              "line": 1528,
+              "message": "new network call"
+            },
+            {
+              "path": "lib/index.mjs",
+              "line": 1526,
+              "message": "new network call"
+            },
+            {
+              "path": "package.json",
+              "line": 19,
+              "message": "new prepare hook",
+              "lifecycle_hook": "prepare"
+            }
+          ],
+          "supporting_signals": [
+            "introduced_behavior"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-07",
+          "title": "Risk assessment and tracking of changes",
+          "status": "partial",
+          "justification": "The dependency delta, review priority, and decision are recorded.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "dependency_delta",
+            "policy_decision"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-06",
+          "title": "Prioritize and communicate risk responses",
+          "status": "partial",
+          "justification": "The report communicates a review or hold action based on policy.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "policy_decision",
+            "template_action"
+          ]
+        },
+        {
+          "framework": "NIST CSF 2.0",
+          "identifier": "ID.RA-09",
+          "title": "Software authenticity and integrity assessment",
+          "status": "partial",
+          "justification": "Artifact digests were verified against registry or lockfile data.",
+          "reference_url": "https://doi.org/10.6028/NIST.CSWP.29",
+          "evidence": [],
+          "supporting_signals": [
+            "verified_artifact_digest"
+          ]
+        },
+        {
+          "framework": "NIST SSDF 1.1",
+          "identifier": "PW.4.4",
+          "title": "Verify acquired third-party components against security requirements",
+          "status": "partial",
+          "justification": "Review uses static findings, digest checks, or advisory matches.",
+          "reference_url": "https://doi.org/10.6028/NIST.SP.800-218",
+          "evidence": [
+            {
+              "path": "lib/index.es.js",
+              "line": 1528,
+              "message": "new network call"
+            },
+            {
+              "path": "lib/index.mjs",
+              "line": 1526,
+              "message": "new network call"
+            },
+            {
+              "path": "package.json",
+              "line": 19,
+              "message": "new prepare hook",
+              "lifecycle_hook": "prepare"
+            }
+          ],
+          "supporting_signals": [
+            "introduced_behavior",
+            "verified_artifact_digest"
+          ]
+        }
+      ],
+      "advisory_lookup": {
+        "source": "OSV",
+        "status": "unavailable",
+        "advisories": []
+      },
+      "application_reachability": {
+        "status": "install",
+        "coverage": "complete",
+        "limitations": [
+          "bounded_static_analysis"
+        ],
+        "paths": []
+      }
+    }
+  ],
+  "source_mode": "registry",
+  "coverage": "complete",
+  "application_source": {
+    "kind": "zip",
+    "manifest": "package.json"
+  }
+}

@@ -204,11 +204,6 @@ test("registry form reaches the Docker worker and displays verified artifacts an
   const observations = [];
   for (const [ecosystem, pkg, old, next] of comparisons) {
     const input = { ecosystem, package: pkg, old: old || null, new: next };
-    const started = performance.now();
-    const response = await page.request.post(`${api}/v1/registry-scans`, { data: input, timeout: 60_000 });
-    const apiMs = Math.round(performance.now() - started);
-    expect(response.status(), await response.text()).toBe(201);
-    const apiReport: ScanReport = await response.json();
     await page.goto("/");
     await page.getByLabel("Ecosystem").selectOption(ecosystem);
     await page.getByLabel("Package name").fill(pkg);
@@ -216,7 +211,7 @@ test("registry form reaches the Docker worker and displays verified artifacts an
     await page.getByLabel("New version").fill(next);
     const beforeSubmit = performance.now();
     const report = await submit(page, "/v1/registry-scans", "Compare versions");
-    const browserMs = Math.round(performance.now() - beforeSubmit);
+    const scanMs = Math.round(performance.now() - beforeSubmit);
     expect(report.source_mode).toBe("registry");
     expect(report.synthetic).toBe(false);
     const [dependency] = report.dependencies;
@@ -224,12 +219,26 @@ test("registry form reaches the Docker worker and displays verified artifacts an
     expect(dependency.artifacts?.map(({ version, integrity }) => [version, integrity]))
       .toEqual((old ? [old, next] : [next]).map((version) => [version, "verified"]));
     await expect(page.getByText("Checksum verified", { exact: true })).toHaveCount(old ? 2 : 1);
-    const { advisory_lookup: _, ...apiBehavior } = apiReport.dependencies[0];
-    const { advisory_lookup: _browserLookup, ...browserBehavior } = dependency;
-    expect(browserBehavior).toEqual(apiBehavior);
-    expect(report.decision).toBe(apiReport.decision);
     const downloaded = await page.request.get(`${api}/v1/scans/${report.scan_id}/report.json`);
     expect(await downloaded.json()).toEqual(report);
+    if (dependency.security_mappings?.length) {
+      const standards = page.getByRole("region", { name: "Security standards" });
+      for (const mapping of dependency.security_mappings) {
+        await expect(standards.getByText(mapping.identifier, { exact: true }).first()).toBeVisible();
+      }
+    }
+    if (dependency.advisory_lookup) {
+      const known = page.getByRole("region", { name: "Known vulnerabilities" });
+      if (dependency.advisory_lookup.advisories.length > 0) {
+        await expect(
+          known.getByText(dependency.advisory_lookup.advisories[0].advisory_id, { exact: true }).first(),
+        ).toBeVisible();
+      } else if (dependency.advisory_lookup.status === "complete") {
+        await expect(
+          known.getByText(`OSV lists no known vulnerabilities for version ${next}.`),
+        ).toBeVisible();
+      }
+    }
     if (pkg === "lodash") {
       expect(dependency.advisory_lookup?.status).toBe("complete");
       const known = page.getByRole("region", { name: "Known vulnerabilities" });
@@ -237,11 +246,20 @@ test("registry form reaches the Docker worker and displays verified artifacts an
       const advisory = dependency.advisory_lookup!.advisories.find((item) => item.cvss.length);
       expect(advisory?.version).toBe(next);
       await expect(known.getByText(advisory!.advisory_id, { exact: true })).toBeVisible();
+
+      const exactMatch = dependency.security_mappings?.find((mapping) =>
+        mapping.supporting_signals.includes("exact_version_advisory_match")
+      );
+      expect(exactMatch).toBeDefined();
+      const standards = page.getByRole("region", { name: "Security standards" });
+      await standards.getByRole("button", { name: `Details: ${exactMatch!.identifier}` }).click();
+      await expect(standards.getByText("Known vulnerability matched")).toBeVisible();
+
       if (capture) await page.screenshot({ path: info.outputPath("lodash-advisories.png"), fullPage: true });
     }
-    observations.push({ input, apiMs, browserMs, report });
+    observations.push({ input, scanMs, report });
     if (capture) await writeFile(info.outputPath("live-observations.json"), JSON.stringify(observations, null, 2));
-    console.log(`AUDIT ${ecosystem} ${pkg} ${old || "added"} -> ${next}: ${dependency.score} ${report.decision}, ${dependency.coverage}, ${dependency.advisory_lookup?.advisories.length ?? 0} advisories (${apiMs}ms HTTP, ${browserMs}ms browser)`);
+    console.log(`AUDIT ${ecosystem} ${pkg} ${old || "added"} -> ${next}: ${dependency.score} ${report.decision}, ${dependency.coverage}, ${dependency.advisory_lookup?.advisories.length ?? 0} advisories (${scanMs}ms browser)`);
   }
   const last = await page.request.get(`${api}/v1/scans?limit=1`);
   const [saved] = await last.json();

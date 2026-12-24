@@ -1,5 +1,8 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { ApiError, listScans, runDemoScan, runRegistryScan } from "./client";
+import {
+  ApiError, listScans, runApplicationGitHubScan, runApplicationZipScan,
+  runDemoScan, runRegistryScan,
+} from "./client";
 import hook from "./__fixtures__/hook.json";
 
 const reply = (status: number, body: string) =>
@@ -20,10 +23,26 @@ test("returns the report from a demo scan", async () => {
 
 test("sends the registry form to its own endpoint", async () => {
   reply(201, JSON.stringify(hook));
-  await runRegistryScan(input);
+  const selection = { ...input, path: "package.json" };
+  await runRegistryScan(selection);
   const [url, init] = vi.mocked(fetch).mock.calls[0];
   expect(url).toBe("http://localhost:8000/v1/registry-scans");
   expect(JSON.parse(init!.body as string)).toEqual(input);
+});
+
+test("omits dependency and revision metadata from application requests", async () => {
+  reply(201, JSON.stringify(hook));
+  const dependency = { ...input, path: "apps/shop/package.json" };
+  const revision = { owner: "team", repository: "shop", commit: "a".repeat(40) };
+  const resolved = { ...revision, path: "apps/shop" };
+  await runApplicationZipScan(new Uint8Array([1]), dependency);
+  await runApplicationGitHubScan(resolved, dependency);
+
+  const [[zipUrl], [githubUrl, init]] = vi.mocked(fetch).mock.calls;
+  expect(new URL(zipUrl as string).pathname).toBe("/v1/application-scans/zip");
+  expect(Object.fromEntries(new URL(zipUrl as string).searchParams)).toEqual(input);
+  expect(new URL(githubUrl as string).search).toBe("");
+  expect(JSON.parse(init!.body as string)).toEqual({ ...revision, ...input });
 });
 
 test("DOCKER_UNAVAILABLE becomes an error without a verdict", async () => {

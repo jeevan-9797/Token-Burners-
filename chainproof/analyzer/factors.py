@@ -243,7 +243,12 @@ def build_detailed_result(
         or reachability.reachability == Reachability.UNKNOWN
     )
 
-    def add_diag(file_path: str, line_num: int | None, diag_msg: str) -> None:
+    def add_diag(
+        file_path: str,
+        line_num: int | None,
+        diag_msg: str,
+        reason_path: tuple[str, ...] | None = None,
+    ) -> None:
         _add_unique(
             evidence,
             observations,
@@ -251,7 +256,7 @@ def build_detailed_result(
             kind="diagnostic",
             file=file_path,
             line=line_num,
-            path=(file_path,),
+            path=reason_path or (file_path,),
             delta="added",
             message=diag_msg,
         )
@@ -280,10 +285,20 @@ def build_detailed_result(
     for gap in provenance_gaps:
         add_diag("metadata.json", None, gap)
 
+    app_diag_keys = {(d.file, d.line) for d in reachability.application_diagnostics}
     for rel_file, line, msg in new_js.parse_errors:
+        if (rel_file, line) in app_diag_keys:
+            continue
         add_diag(rel_file, line, msg)
     for rel_file, _line, msg in old_js.parse_errors:
         add_diag(rel_file, None, f"base {msg}")
+    for diag in reachability.application_diagnostics:
+        add_diag(
+            diag.file,
+            diag.line,
+            f"{diag.reason}: {diag.message}",
+            reason_path=(diag.file, diag.reason),
+        )
 
     # 6. Reachability & Exposure invariants.
     has_signal = capability_score > 0 or provenance_score > 0 or obfuscation_score > 0

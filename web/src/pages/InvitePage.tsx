@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { createInviteAuth } from "../api/session";
+import { MIN_PASSWORD_LENGTH } from "../components/AuthForm";
 
-const expired = "This invitation is invalid or expired. Ask for a new invitation.";
-const MIN_PASSWORD_LENGTH = 12;
+type PasswordIntent = "invite" | "recovery";
 
-function invitationSession(hash: string) {
+function linkSession(hash: string, intent: PasswordIntent) {
   const params = new URLSearchParams(hash.slice(1));
   const access_token = params.get("access_token") ?? "";
   const refresh_token = params.get("refresh_token") ?? "";
   if (
-    params.get("type") !== "invite" ||
+    params.get("type") !== intent ||
     params.has("error") ||
     params.has("error_code") ||
     !/^[\w.-]{20,8192}$/.test(access_token) ||
@@ -19,21 +19,36 @@ function invitationSession(hash: string) {
   return { access_token, refresh_token };
 }
 
-type InviteAccount = { auth: NonNullable<ReturnType<typeof createInviteAuth>>; email: string };
+export type PasswordAccount = {
+  auth: NonNullable<ReturnType<typeof createInviteAuth>>;
+  email: string;
+};
 
-export function InvitePage({ fragment }: { fragment: string }) {
-  const credentials = useRef(invitationSession(fragment));
-  const [account, setAccount] = useState<InviteAccount | null>(null);
+export function InvitePage({
+  fragment, intent = "invite", recoveryAccount, onDone,
+}: {
+  fragment: string;
+  intent?: PasswordIntent;
+  recoveryAccount?: PasswordAccount;
+  onDone?: () => void;
+}) {
+  const expired = intent === "invite"
+    ? "This invitation is invalid or expired. Ask for a new invitation."
+    : "This password reset link is invalid or expired. Request a new reset link.";
+  const credentials = useRef(linkSession(fragment, intent));
+  const [account, setAccount] = useState<PasswordAccount | null>(recoveryAccount ?? null);
   const [pending, setPending] = useState(false);
   const [complete, setComplete] = useState(false);
-  const [error, setError] = useState(credentials.current ? "" : expired);
+  const [error, setError] = useState(credentials.current || recoveryAccount ? "" : expired);
   const inFlight = useRef(false);
 
   useEffect(() => {
     window.history.replaceState(window.history.state, "", window.location.pathname);
   }, []);
 
-  useEffect(() => () => { void account?.auth.dispose(); }, [account]);
+  useEffect(() => () => {
+    if (!recoveryAccount) void account?.auth.dispose();
+  }, [account, recoveryAccount]);
 
   const accept = async () => {
     const session = credentials.current;
@@ -47,7 +62,7 @@ export function InvitePage({ fragment }: { fragment: string }) {
     try {
       auth = createInviteAuth();
       if (!auth) {
-        setError("The invitation service is unavailable. Reopen the email link and try again.");
+        setError("The password service is unavailable. Reopen the email link and try again.");
         return;
       }
       const { data, error: failure } = await auth.setSession(session);
@@ -58,7 +73,7 @@ export function InvitePage({ fragment }: { fragment: string }) {
       setAccount({ auth, email: data.user.email });
       accepted = true;
     } catch {
-      setError("The invitation couldn't be verified. Reopen the email link and try again.");
+      setError("The link couldn’t be verified. Reopen it and try again.");
     } finally {
       if (!accepted) void auth?.dispose();
       inFlight.current = false;
@@ -82,11 +97,16 @@ export function InvitePage({ fragment }: { fragment: string }) {
     try {
       const { error: failure } = await account.auth.updateUser({ password });
       if (failure) {
-        setError("The password couldn't be saved. Try a different password or request a new invitation.");
+        setError("The password couldn’t be saved. Try a different password or request a new link.");
         return;
       }
       form.reset();
-      await account.auth.signOut({ scope: "local" }).catch(() => undefined);
+      const signedOut = await account.auth.signOut({ scope: "local" }).catch(() => null);
+      if (recoveryAccount && (!signedOut || signedOut.error)) {
+        setError("Your password is set. Close this tab to clear the recovery session, then sign in.");
+        setAccount(null);
+        return;
+      }
       setAccount(null);
       setComplete(true);
     } catch {
@@ -102,9 +122,9 @@ export function InvitePage({ fragment }: { fragment: string }) {
       <h1 className="display">Set your ChainProof password</h1>
       {error && <p role="alert">{error}</p>}
       {complete ? (
-        <p role="status">Your password is set. <Link to="/">Sign in to ChainProof</Link></p>
+        <p role="status">Your password is set. <Link to="/" onClick={onDone}>Sign in to ChainProof</Link></p>
       ) : account ? (
-        <form onSubmit={(event) => void savePassword(event)}>
+        <form className="auth-form" onSubmit={(event) => void savePassword(event)}>
           <p>Set a password for {account.email}.</p>
           <label className="field">
             New password
@@ -118,9 +138,9 @@ export function InvitePage({ fragment }: { fragment: string }) {
         </form>
       ) : (credentials.current || pending) ? (
         <button type="button" className="button primary" disabled={pending} onClick={() => void accept()}>
-          {pending ? "Verifying…" : "Verify invitation"}
+          {pending ? "Verifying…" : intent === "invite" ? "Verify invitation" : "Verify password reset link"}
         </button>
-      ) : <Link to="/">Back to sign-in</Link>}
+      ) : !recoveryAccount && <Link to="/">Back to sign-in</Link>}
     </main>
   );
 }

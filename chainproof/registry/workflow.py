@@ -128,6 +128,15 @@ class RegistryWorkflow:
                 RegistryHTTP(settings.registry_timeout_seconds), settings.registry_artifact_bytes
             )
         )
+        # Reserve time for the app upload, optional GitHub acquisition and isolated worker.
+        self.application_client = (
+            client
+            if client is not None
+            else RegistryClient(
+                RegistryHTTP(min(settings.registry_timeout_seconds, 6), retries=0),
+                settings.registry_artifact_bytes,
+            )
+        )
         self.analyzer = (
             analyzer
             if analyzer is not None
@@ -142,9 +151,19 @@ class RegistryWorkflow:
         self.limits = ArchiveLimits(total_bytes=settings.registry_extracted_bytes)
         self.max_dependencies = settings.registry_max_dependencies
         self.slots = BoundedSemaphore(settings.registry_concurrency)
+        self.application_slots = BoundedSemaphore(settings.registry_concurrency)
 
     def close(self) -> None:
         self.service.close()
+
+    @contextmanager
+    def application_slot(self):
+        if not self.application_slots.acquire(blocking=False):
+            raise ScanError("REGISTRY_BUSY", "The application scan concurrency limit is reached.")
+        try:
+            yield
+        finally:
+            self.application_slots.release()
 
     def scan(self, bundle: ScanBundle) -> ScanReport:
         if self.service.store is None:
@@ -172,19 +191,33 @@ class RegistryWorkflow:
                 _copy_consumer(bundle.app_root, app)
                 bundle = bundle.model_copy(update={"app_root": app})
 
+            client = (
+                self.application_client if bundle.application_source is not None else self.client
+            )
+
             @contextmanager
             def resolve(change: DependencyChange, scan_id: str):
                 with TemporaryDirectory(prefix="dependency-", dir=work) as temporary:
                     folder = Path(temporary)
                     old = (
                         self._snapshot(
-                            change, change.old, bundle.base_manifest, folder / "old", scan_id
+                            change,
+                            change.old,
+                            bundle.base_manifest,
+                            folder / "old",
+                            scan_id,
+                            client=client,
                         )
                         if change.old is not None
                         else None
                     )
                     new = self._snapshot(
-                        change, change.new, bundle.head_manifest, folder / "new", scan_id
+                        change,
+                        change.new,
+                        bundle.head_manifest,
+                        folder / "new",
+                        scan_id,
+                        client=client,
                     )
                     yield old, new
 
@@ -193,7 +226,14 @@ class RegistryWorkflow:
             )
 
     def _snapshot(
-        self, change: DependencyChange, version: str, manifest: str, root: Path, scan_id: str
+        self,
+        change: DependencyChange,
+        version: str,
+        manifest: str,
+        root: Path,
+        scan_id: str,
+        *,
+        client: RegistryClient,
     ) -> SourceSnapshot:
         archive = root.with_suffix(".archive")
         integrity = None
@@ -204,9 +244,9 @@ class RegistryWorkflow:
             if "integrity" in entry and not isinstance(integrity, str):
                 raise ScanError("INVALID_MANIFEST", "A lockfile integrity value is invalid.")
         with scan_stage(scan_id, "registry_metadata"):
-            release = self.client.release(change.ecosystem, change.package, version)
+            release = client.release(change.ecosystem, change.package, version)
         with scan_stage(scan_id, "registry_download_verify"):
-            artifact = self.client.acquire(release, archive, integrity, scan_id=scan_id)
+            artifact = client.acquire(release, archive, integrity, scan_id=scan_id)
         packed = getattr(self.analyzer, "accepts_packed_snapshots", False) is True
         with scan_stage(scan_id, "extract"):
             extract_artifact(

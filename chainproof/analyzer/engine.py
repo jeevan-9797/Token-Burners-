@@ -19,9 +19,95 @@ from chainproof.analyzer.models import (
 )
 from chainproof.analyzer.py_parser import PythonSnapshotResult, parse_py_directory
 from chainproof.analyzer.reachability import (
+    ReachabilityResult,
     analyze_npm_reachability,
     analyze_pypi_reachability,
 )
+from chainproof.schemas.models import (
+    ApplicationCallPath,
+    ApplicationLocation,
+    ApplicationReachability,
+    Coverage,
+    Reachability,
+)
+
+
+def _application_result(
+    calculated: tuple[AnalyzerResult, list[EvidenceObservation]],
+    app: ApplicationContext,
+    reachability: ReachabilityResult,
+) -> tuple[AnalyzerResult, list[EvidenceObservation]]:
+    if not app.report_reachability:
+        return calculated
+    result, _ = calculated
+    # Ignore location data that would not survive the public report contract.
+    paths = []
+    seen_paths: set[tuple[str, str, int, str, int, str]] = set()
+    for path in sorted(
+        reachability.locations,
+        key=lambda item: (
+            item.consumer_file,
+            item.consumer_line,
+            item.finding.file,
+            item.finding.line,
+            item.finding.enclosing_symbol,
+        ),
+    ):
+        kind_val = "import" if path.is_import else "call"
+        dedup_key = (
+            kind_val,
+            path.consumer_file,
+            path.consumer_line,
+            path.finding.file,
+            path.finding.line,
+            path.finding.enclosing_symbol,
+        )
+        if dedup_key in seen_paths:
+            continue
+        try:
+            entry = ApplicationCallPath(
+                kind=kind_val,
+                consumer=ApplicationLocation(path=path.consumer_file, line=path.consumer_line),
+                affected=ApplicationLocation(path=path.finding.file, line=path.finding.line),
+                affected_function=path.finding.enclosing_symbol,
+            )
+        except ValueError:
+            continue
+        seen_paths.add(dedup_key)
+        paths.append(entry)
+        if len(paths) == 20:
+            break
+    reach = reachability.reachability
+    consumer_supported = reachability.consumer_supported
+    if reach == Reachability.INSTALL:
+        status = "install"
+    elif paths:
+        status = "confirmed_static"
+    elif reach in {Reachability.UNKNOWN, Reachability.CALL} or not consumer_supported:
+        status = "unknown"
+    else:
+        status = "no_detected_path"
+    partial = status == "unknown" or reachability.force_partial or not consumer_supported
+    limitations = ["bounded_static_analysis"]
+    if partial:
+        limitations.append("unresolved_or_unparsed_source")
+        result.coverage = Coverage.PARTIAL
+    if status == "unknown":
+        result.reachability = Reachability.UNKNOWN
+        if result.factors is not None:
+            result.factors.R = 0
+    result.application_reachability = ApplicationReachability(
+        status=status,
+        coverage=Coverage.PARTIAL if partial else Coverage.COMPLETE,
+        limitations=limitations,
+        paths=paths,
+    )
+    if result.factors is not None:
+        if status in {"confirmed_static", "install"}:
+            result.factors.E = 100
+        elif status == "unknown" and any((result.factors.C, result.factors.P, result.factors.O)):
+            result.factors.E = 100
+    return calculated
 
 
 def _analyze_npm_detailed(
@@ -59,6 +145,7 @@ def _analyze_npm_detailed(
         new_js=new_js,
         diff=diff,
         app_root=app.root,
+        application_aware=app.report_reachability,
     )
 
     dev_only = detect_dev_only_exposure(
@@ -69,7 +156,7 @@ def _analyze_npm_detailed(
         ecosystem=Ecosystem.NPM,
     )
 
-    return build_detailed_result(
+    calculated = build_detailed_result(
         has_old_root=has_old_root,
         diff=diff,
         reachability=reachability,
@@ -82,6 +169,7 @@ def _analyze_npm_detailed(
         dev_only=dev_only,
         registry_only=metadata.registry_only,
     )
+    return _application_result(calculated, app, reachability)
 
 
 def _analyze_pypi_detailed(
@@ -119,6 +207,7 @@ def _analyze_pypi_detailed(
         new_py=new_py.parse_result,
         diff=diff,
         app_root=app.root,
+        application_aware=app.report_reachability,
     )
 
     dev_only = detect_dev_only_exposure(
@@ -129,7 +218,7 @@ def _analyze_pypi_detailed(
         ecosystem=Ecosystem.PYPI,
     )
 
-    return build_detailed_result(
+    calculated = build_detailed_result(
         has_old_root=has_old_root,
         diff=diff,
         reachability=reachability,
@@ -142,6 +231,7 @@ def _analyze_pypi_detailed(
         dev_only=dev_only,
         registry_only=metadata.registry_only,
     )
+    return _application_result(calculated, app, reachability)
 
 
 def analyze_detailed(

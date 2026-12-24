@@ -1,7 +1,8 @@
 import { useId, useState } from "react";
-import type { DependencyReport, Evidence } from "../api/types";
+import type { DependencyReport, Evidence, FactorKey } from "../api/types";
 import { changeTag, headline, packageLine, whyItMatters } from "../lib/presentation";
 import { actionText, evidenceChain, evidenceTitle, reasonText, scoreBreakdown } from "../lib/report";
+import { ApplicationImpact } from "./ApplicationImpact";
 import { ArtifactIntegrity } from "./ArtifactIntegrity";
 import { Icon } from "./Icon";
 import { KnownVulnerabilities } from "./KnownVulnerabilities";
@@ -48,15 +49,26 @@ function Chain({ nodes }: { nodes: string[] }) {
   );
 }
 
+const FACTOR_HELP: Record<FactorKey, string> = {
+  C: "Capability, up to 35 points: what the new version can do that the old one could not.",
+  R: "Reachability, up to 20 points: whether that code can run on install, on import or from your app.",
+  E: "Exposure, up to 10 points: whether it affects production or only development.",
+  P: "Provenance, up to 25 points: whether the maintainer or source repository changed.",
+  O: "Obfuscation, up to 10 points: whether the new code hides content by encoding it.",
+};
+
 /** One package. `showIdentity` repeats its name and verdict when a scan has several. */
 export function DependencySection({
   report,
   showIdentity,
   fromRegistry,
+  application = false,
 }: {
   report: DependencyReport;
   showIdentity: boolean;
   fromRegistry: boolean;
+  /** True for application scans, so a missing result is stated instead of hidden. */
+  application?: boolean;
 }) {
   const Heading = showIdentity ? "h2" : "h1";
   const breakdown = scoreBreakdown(report);
@@ -66,10 +78,13 @@ export function DependencySection({
     (a, b) => Number(!evidenceChain(a)) - Number(!evidenceChain(b)),
   );
   const action = actionText(report);
+  const [factor, setFactor] = useState<FactorKey>(
+    () => breakdown.reduce((top, item) => (item.points > top.points ? item : top)).key,
+  );
 
   return (
     <article className="dependency">
-      <section className="ruled">
+      <section id="summary" className="summary">
         {showIdentity && (
           <p className="identity">
             <span className={`verdict-tag ${report.decision}`}>
@@ -91,6 +106,8 @@ export function DependencySection({
         </p>
       )}
 
+      {application && <ApplicationImpact report={report} />}
+
       {chains.length > 0 && (
         <section className="ruled" aria-label="How the new code can run">
           {chains.map((nodes, index) => (
@@ -99,7 +116,8 @@ export function DependencySection({
         </section>
       )}
 
-      <section aria-label="Evidence">
+      <section id="evidence" aria-label="Evidence">
+        <h2>Evidence</h2>
         {evidence.length > 0 ? (
           <ul className="evidence">
             {evidence.map((item, index) => (
@@ -111,7 +129,7 @@ export function DependencySection({
         )}
       </section>
 
-      <section className="ruled" aria-label="Behavior risk score">
+      <section id="score" className="ruled" aria-label="Behavior risk score">
         <h2 className="score-title">
           Behavior risk score <code>{report.score}/100</code>
         </h2>
@@ -121,17 +139,33 @@ export function DependencySection({
         </p>
         <div className="bar" aria-hidden="true">
           {breakdown.map(({ key, points }) => (
-            <span key={key} className={`segment-${key}`} style={{ width: `${points}%` }} />
+            points > 0 && (
+              <button
+                key={key}
+                type="button"
+                tabIndex={-1}
+                className={`segment-${key} ${factor === key ? "active" : ""}`}
+                style={{ width: `${points}%` }}
+                onClick={() => setFactor(key)}
+              >
+                {points}
+              </button>
+            )
           ))}
         </div>
         <ul className="legend">
           {breakdown.map(({ key, label, points }) => (
             <li key={key} className={points === 0 ? "muted" : undefined}>
-              <span className={`swatch segment-${key}`} aria-hidden="true" />
-              {label} <code>{points}</code>
+              <button type="button" aria-pressed={factor === key} onClick={() => setFactor(key)}>
+                <span className={`swatch segment-${key}`} aria-hidden="true" />
+                {label} <code>{points}</code>
+              </button>
             </li>
           ))}
         </ul>
+        <p className="factor-help" aria-live="polite">
+          {FACTOR_HELP[factor]}
+        </p>
         <dl className="facts">
           {report.reasons.length > 0 && (
             <div>

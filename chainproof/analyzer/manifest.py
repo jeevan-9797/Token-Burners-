@@ -38,6 +38,11 @@ class PackageManifestData:
     name: str | None = None
     hooks: dict[str, HookRecord] | None = None
     entry_files: tuple[str, ...] = ()
+    exports_map: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    bin_entries: tuple[str, ...] = ()
+    script_files: tuple[str, ...] = ()
+    py_script_entries: tuple[tuple[str, str], ...] = ()
+    py_top_level_modules: tuple[str, ...] = ()
     manifest_file: str = "package.json"
     malformed: bool = False
     missing: bool = False
@@ -180,17 +185,63 @@ def _normalize_entry_subpath(raw_target: str) -> str | None:
     return cleaned
 
 
+_EXPORT_CONDITIONS: tuple[str, ...] = ("import", "node", "default", "require", "browser")
+_SCRIPT_JS_FILE_RE = re.compile(r"(?:^|\s)(?:\./)?([A-Za-z0-9_./-]+\.(?:js|mjs|cjs|jsx))\b")
+
+
 def _collect_exports_targets(value: Any, out: list[str]) -> None:
     if isinstance(value, str):
         norm = _normalize_entry_subpath(value)
         if norm is not None and norm not in out:
             out.append(norm)
     elif isinstance(value, Mapping):
-        for nested in value.values():
-            _collect_exports_targets(nested, out)
+        for cond in _EXPORT_CONDITIONS:
+            if cond in value:
+                _collect_exports_targets(value[cond], out)
+        for key, nested in value.items():
+            if key not in _EXPORT_CONDITIONS:
+                _collect_exports_targets(nested, out)
     elif isinstance(value, list):
         for nested in value:
             _collect_exports_targets(nested, out)
+
+
+def _normalize_export_subpath_key(raw_key: str) -> str:
+    cleaned = raw_key.strip()
+    if cleaned in {"", "."}:
+        return ""
+    return cleaned.removeprefix("./").lstrip("/")
+
+
+def _collect_exports_map(raw_exports: Any) -> dict[str, list[str]]:
+    mapping: dict[str, list[str]] = {}
+    if isinstance(raw_exports, str | list):
+        targets: list[str] = []
+        _collect_exports_targets(raw_exports, targets)
+        if targets:
+            mapping[""] = targets
+        return mapping
+    if not isinstance(raw_exports, Mapping):
+        return mapping
+    # Conditional export object at top-level (e.g. {"import": ..., "require": ...})
+    keys = [str(k) for k in raw_exports]
+    if any(not k.startswith(".") for k in keys) and not any(k.startswith(".") for k in keys):
+        targets = []
+        _collect_exports_targets(raw_exports, targets)
+        if targets:
+            mapping[""] = targets
+        return mapping
+    for raw_key, val in raw_exports.items():
+        if not isinstance(raw_key, str):
+            continue
+        subkey = _normalize_export_subpath_key(raw_key)
+        targets = []
+        _collect_exports_targets(val, targets)
+        if targets:
+            mapping.setdefault(subkey, []).extend(
+                t for t in targets if t not in mapping.get(subkey, [])
+            )
+    return mapping
 
 
 def parse_package_json(root: Path | None, *, required: bool) -> PackageManifestData:
@@ -219,6 +270,7 @@ def parse_package_json(root: Path | None, *, required: bool) -> PackageManifestD
     hooks: dict[str, HookRecord] = {}
     scripts = data.get("scripts")
     malformed_scripts = False
+    script_files: list[str] = []
     if scripts is not None:
         if not isinstance(scripts, dict):
             malformed_scripts = True
@@ -236,6 +288,13 @@ def parse_package_json(root: Path | None, *, required: bool) -> PackageManifestD
                     line=line,
                     command_sha256=hash_command(command),
                 )
+            for script_cmd in scripts.values():
+                if not isinstance(script_cmd, str):
+                    continue
+                for match in _SCRIPT_JS_FILE_RE.findall(script_cmd):
+                    norm = _normalize_entry_subpath(match)
+                    if norm is not None and norm not in script_files:
+                        script_files.append(norm)
 
     entry_files: list[str] = []
     for key in ("main", "module"):
@@ -244,16 +303,44 @@ def parse_package_json(root: Path | None, *, required: bool) -> PackageManifestD
             norm = _normalize_entry_subpath(val)
             if norm is not None and norm not in entry_files:
                 entry_files.append(norm)
+
+    bin_entries: list[str] = []
+    raw_bin = data.get("bin")
+    if isinstance(raw_bin, str):
+        norm = _normalize_entry_subpath(raw_bin)
+        if norm is not None:
+            bin_entries.append(norm)
+            if norm not in entry_files:
+                entry_files.append(norm)
+    elif isinstance(raw_bin, Mapping):
+        for bin_target in raw_bin.values():
+            if isinstance(bin_target, str):
+                norm = _normalize_entry_subpath(bin_target)
+                if norm is not None:
+                    if norm not in bin_entries:
+                        bin_entries.append(norm)
+                    if norm not in entry_files:
+                        entry_files.append(norm)
+
+    exports_map_raw: dict[str, list[str]] = {}
     if "exports" in data:
+        exports_map_raw = _collect_exports_map(data["exports"])
+        for target in exports_map_raw.get("", ()):
+            if target not in entry_files:
+                entry_files.append(target)
         _collect_exports_targets(data["exports"], entry_files)
     for fallback in ("index.js", "index.mjs", "index.cjs"):
         if fallback not in entry_files:
             entry_files.append(fallback)
 
+    exports_map = tuple((k, tuple(v)) for k, v in sorted(exports_map_raw.items()))
     return PackageManifestData(
         name=name,
         hooks=hooks,
         entry_files=tuple(entry_files),
+        exports_map=exports_map,
+        bin_entries=tuple(bin_entries),
+        script_files=tuple(script_files),
         malformed=malformed_scripts,
         error_line=lines.get(("scripts",)) if malformed_scripts else None,
     )
@@ -431,26 +518,156 @@ def _extract_toml_error_line(exc: tomllib.TOMLDecodeError) -> int | None:
     return 1
 
 
+_STANDARD_PY_BUILD_BACKENDS: frozenset[str] = frozenset(
+    {
+        "setuptools.build_meta",
+        "setuptools.build_meta:__legacy__",
+        "hatchling.build",
+        "flit_core.buildapi",
+        "poetry.core.masonry.api",
+        "pdm.backend",
+        "maturin",
+        "scikit_build_core.build",
+        "wheel.pep517_backend",
+    }
+)
+
+
+def _find_toml_key_line(raw_text: str, key: str, *, section: str | None = None) -> int:
+    lines = raw_text.splitlines()
+    in_section = section is None
+    for idx, line in enumerate(lines, start=1):
+        stripped = line.strip()
+        if stripped.startswith("["):
+            in_section = section is None or stripped.strip("[] ").startswith(section)
+            continue
+        if in_section and re.match(rf"^{re.escape(key)}\s*=", stripped):
+            return idx
+    return 1
+
+
+def _extract_toml_script_entries(data: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:
+    entries: list[tuple[str, str]] = []
+    project = data.get("project")
+    if not isinstance(project, Mapping):
+        return ()
+    for table_key in ("scripts", "gui-scripts"):
+        table = project.get(table_key)
+        if not isinstance(table, Mapping):
+            continue
+        for target in table.values():
+            if not isinstance(target, str) or ":" not in target:
+                continue
+            mod_part, func_part = target.split(":", 1)
+            mod_clean = mod_part.strip()
+            func_clean = func_part.strip().split(".", 1)[0]
+            if mod_clean and func_clean:
+                pair = (mod_clean, func_clean)
+                if pair not in entries:
+                    entries.append(pair)
+    return tuple(entries)
+
+
+def _discover_toml_top_level_modules(data: Mapping[str, Any]) -> list[str]:
+    found: list[str] = []
+    tool = data.get("tool")
+    if not isinstance(tool, Mapping):
+        return found
+    setuptools = tool.get("setuptools")
+    if isinstance(setuptools, Mapping):
+        for key in ("py-modules", "packages"):
+            raw = setuptools.get(key)
+            if isinstance(raw, list):
+                for item in raw:
+                    if isinstance(item, str):
+                        top = item.strip().split(".", 1)[0]
+                        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", top) and top not in found:
+                            found.append(top)
+    flit = tool.get("flit")
+    if isinstance(flit, Mapping) and isinstance(flit.get("module"), Mapping):
+        mod_name = flit["module"].get("name")
+        if isinstance(mod_name, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", mod_name.strip()):
+            if mod_name.strip() not in found:
+                found.append(mod_name.strip())
+    hatch = tool.get("hatch")
+    if isinstance(hatch, Mapping):
+        pkgs = (
+            hatch.get("build", {}).get("targets", {}).get("wheel", {}).get("packages")
+            if isinstance(hatch.get("build"), Mapping)
+            else None
+        )
+        if isinstance(pkgs, list):
+            for item in pkgs:
+                if isinstance(item, str):
+                    top = item.strip().rstrip("/").rsplit("/", 1)[-1]
+                    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", top) and top not in found:
+                        found.append(top)
+    poetry = tool.get("poetry")
+    if isinstance(poetry, Mapping) and isinstance(poetry.get("packages"), list):
+        for item in poetry["packages"]:
+            if isinstance(item, Mapping) and isinstance(item.get("include"), str):
+                top = item["include"].strip().rstrip("/").rsplit("/", 1)[-1]
+                if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", top) and top not in found:
+                    found.append(top)
+    return found
+
+
+def _discover_dist_info_top_level(root: Path) -> list[str]:
+    found: list[str] = []
+    try:
+        resolved_root = root.resolve()
+        entries = sorted(root.iterdir(), key=lambda p: p.name)
+    except OSError:
+        return found
+    for entry in entries:
+        if not entry.name.endswith(".dist-info") or entry.is_symlink():
+            continue
+        top_level = entry / "top_level.txt"
+        try:
+            resolved = top_level.resolve()
+            if not resolved.is_relative_to(resolved_root) or not resolved.is_file():
+                continue
+            text = resolved.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for raw_line in text.splitlines()[:32]:
+            tok = raw_line.strip().replace("/", ".")
+            top = tok.split(".", 1)[0]
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", top) and top not in found:
+                found.append(top)
+    return found
+
+
 def parse_pyproject_manifest(
     root: Path | None, hooks: dict[str, HookRecord]
 ) -> PackageManifestData:
-    """Parse optional pyproject.toml for package name and TOML validity."""
+    """Parse optional pyproject.toml for package name, hooks, scripts, and TOML validity."""
+    merged_hooks = dict(hooks)
     if root is None:
-        return PackageManifestData(hooks=dict(hooks), manifest_file="pyproject.toml")
+        return PackageManifestData(hooks=merged_hooks, manifest_file="pyproject.toml")
 
+    top_modules = _discover_dist_info_top_level(root)
     raw_text, io_error = _safe_read_snapshot_file(root, "pyproject.toml")
     if io_error:
         return PackageManifestData(
-            hooks=dict(hooks), manifest_file="pyproject.toml", malformed=True
+            hooks=merged_hooks,
+            py_top_level_modules=tuple(top_modules),
+            manifest_file="pyproject.toml",
+            malformed=True,
         )
     if raw_text is None:
-        return PackageManifestData(hooks=dict(hooks), manifest_file="pyproject.toml")
+        return PackageManifestData(
+            hooks=merged_hooks,
+            py_top_level_modules=tuple(top_modules),
+            manifest_file="pyproject.toml",
+        )
 
     try:
         data = tomllib.loads(raw_text.removeprefix("\ufeff"))
     except tomllib.TOMLDecodeError as exc:
         return PackageManifestData(
-            hooks=dict(hooks),
+            hooks=merged_hooks,
+            py_top_level_modules=tuple(top_modules),
             manifest_file="pyproject.toml",
             malformed=True,
             error_line=_extract_toml_error_line(exc),
@@ -463,9 +680,50 @@ def parse_pyproject_manifest(
         if stripped:
             pkg_name = stripped
 
+    build_sys = data.get("build-system")
+    if isinstance(build_sys, dict):
+        backend = build_sys.get("build-backend")
+        backend_path = build_sys.get("backend-path")
+        if backend_path is not None or (
+            isinstance(backend, str)
+            and backend.strip()
+            and backend.strip() not in _STANDARD_PY_BUILD_BACKENDS
+        ):
+            payload = json.dumps(
+                {"build-backend": backend, "backend-path": backend_path},
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            hook_name = "pyproject.toml:build-backend"
+            merged_hooks[hook_name] = HookRecord(
+                name=hook_name,
+                line=_find_toml_key_line(raw_text, "build-backend", section="build-system"),
+                command_sha256=hashlib.sha256(payload.encode("utf-8")).hexdigest(),
+                file="pyproject.toml",
+            )
+
+    tool = data.get("tool")
+    if isinstance(tool, dict):
+        setuptools = tool.get("setuptools")
+        if isinstance(setuptools, dict) and isinstance(setuptools.get("cmdclass"), dict):
+            payload = json.dumps(setuptools["cmdclass"], sort_keys=True, separators=(",", ":"))
+            hook_name = "pyproject.toml:cmdclass"
+            merged_hooks[hook_name] = HookRecord(
+                name=hook_name,
+                line=_find_toml_key_line(raw_text, "cmdclass", section="tool.setuptools"),
+                command_sha256=hashlib.sha256(payload.encode("utf-8")).hexdigest(),
+                file="pyproject.toml",
+            )
+
+    for mod in _discover_toml_top_level_modules(data):
+        if mod not in top_modules:
+            top_modules.append(mod)
+
     return PackageManifestData(
         name=pkg_name,
-        hooks=dict(hooks),
+        hooks=merged_hooks,
+        py_script_entries=_extract_toml_script_entries(data),
+        py_top_level_modules=tuple(top_modules),
         manifest_file="pyproject.toml",
     )
 

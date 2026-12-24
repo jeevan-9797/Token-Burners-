@@ -19,6 +19,7 @@ from chainproof.policy import aggregate_decision, build_dependency_report
 from chainproof.schemas.models import (
     AdvisoryLookup,
     AnalyzerResult,
+    ApplicationSource,
     ArtifactRecord,
     CaseId,
     ContractModel,
@@ -83,6 +84,7 @@ class ScanBundle(ContractModel):
     head_manifest: str
     snapshots: tuple[SourceSnapshot, ...] = ()
     app_root: Path | None = None
+    application_source: ApplicationSource | None = None
 
 
 class ScanError(Exception):
@@ -216,7 +218,9 @@ class ScanService:
 
         reports = []
         analyses = []
-        app = ApplicationContext(root=bundle.app_root)
+        app = ApplicationContext(
+            root=bundle.app_root, report_reachability=bundle.application_source is not None
+        )
         for change in delta.changes:
             with ExitStack() as resources:
                 with scan_stage(scan_id, "resolve_snapshots"):
@@ -253,6 +257,7 @@ class ScanService:
 
                 with scan_stage(scan_id, "policy"):
                     report = build_dependency_report(change, analysis)
+                    report.application_reachability = analysis.application_reachability
                     if resolver is not None:
                         report.new_capabilities = analysis.new_capabilities
                         report.artifacts = [
@@ -281,6 +286,7 @@ class ScanService:
                 dependencies=reports,
                 source_mode="registry" if resolver is not None else None,
                 coverage=coverage if resolver is not None else None,
+                application_source=bundle.application_source,
             )
         with scan_stage(scan_id, "explain"):
             _, action = DECISION_GUIDANCE[report.decision]
@@ -371,4 +377,38 @@ class ScanService:
         ):
             raise ScanError("INVALID_ANALYZER_RESULT", "The analyzer returned invalid evidence.")
         analysis.evidence.sort(key=lambda item: (item.path, item.line or 0, item.message))
+        if app.report_reachability:
+            self._validate_application_analysis(analysis, app.root)
+        else:
+            analysis.application_reachability = None
         return analysis
+
+    @staticmethod
+    def _validate_application_analysis(analysis: AnalyzerResult, root: Path | None) -> None:
+        application = analysis.application_reachability
+        if application is None or root is None:
+            raise ScanError(
+                "APPLICATION_WORKER_UNAVAILABLE",
+                "This analyzer worker does not support application-aware scans.",
+            )
+        if (
+            (application.coverage == Coverage.PARTIAL and analysis.coverage != Coverage.PARTIAL)
+            or (application.status == "install") != (analysis.reachability == "install")
+            or (application.status == "confirmed_static" and analysis.reachability != "call")
+        ):
+            raise ScanError("INVALID_ANALYZER_RESULT", "Application reachability is inconsistent.")
+        evidence = {(item.path, item.line) for item in analysis.evidence}
+        line_counts: dict[str, int] = {}
+        for path in application.paths:
+            if path.consumer.path not in line_counts:
+                source = root / path.consumer.path
+                if not source.is_file() or not source.resolve().is_relative_to(root.resolve()):
+                    raise ScanError("INVALID_ANALYZER_RESULT", "Invalid application location.")
+                line_counts[path.consumer.path] = len(source.read_bytes().splitlines())
+            if (
+                path.consumer.line > line_counts[path.consumer.path]
+                or (path.affected.path, path.affected.line) not in evidence
+            ):
+                raise ScanError("INVALID_ANALYZER_RESULT", "Invalid application call path.")
+        for item in analysis.evidence:
+            item.message = item.message.partition(" via ")[0]

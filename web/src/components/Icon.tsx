@@ -6,7 +6,8 @@ const PATHS = {
   ALLOW: "m4 12.5 5.2 5.2L20 7",
   alert: "M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19M12 7v6M12 15.4v1.8",
   arrow: "M4 12h15M13 6l6 6-6 6",
-} satisfies Record<Decision | "alert" | "arrow", string>;
+  none: "M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19M7.5 12h9",
+} satisfies Record<Decision | "alert" | "arrow" | "none", string>;
 
 export function Icon({ name }: { name: keyof typeof PATHS }) {
   return (

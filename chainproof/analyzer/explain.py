@@ -406,6 +406,32 @@ def build_template_explanation(
         summary = f"The analyzer reported additional findings for this update{detail}."
         action = "Review the findings before merging."
 
+    app_reach = result.application_reachability
+    if app_reach is not None:
+        if app_reach.status == "confirmed_static":
+            summary = (
+                f"{summary} Static call path confirmed from application code "
+                f"({len(app_reach.paths)} path(s))."
+            )
+        elif app_reach.status == "install":
+            summary = (
+                f"{summary} Install-time hooks execute during installation "
+                "even if the application does not import the package."
+            )
+        elif app_reach.status == "no_detected_path":
+            summary = (
+                f"{summary} No static path was detected from analyzed application entry points "
+                "within bounded analysis."
+            )
+        elif app_reach.status == "unknown":
+            summary = (
+                f"{summary} Application reachability is unknown due to "
+                "unresolved or unparsed source."
+            )
+            action = (
+                "Inspect unresolved imports or unparsed application files manually before merging."
+            )
+
     return ExplanationResult(
         summary=summary,
         action=action,
@@ -424,7 +450,7 @@ def build_explanation_payload(
 ) -> dict[str, Any]:
     """Construct a strictly sanitized structured payload with zero raw code or secrets."""
     path_labels = list(dict.fromkeys(ref.label for ref in evidence_refs))
-    return {
+    payload: dict[str, Any] = {
         "ecosystem": pair.dependency.ecosystem.value if pair is not None else "unknown",
         "package": pair.dependency.package if pair is not None else "unknown",
         "old_version": pair.dependency.old if pair is not None else None,
@@ -436,6 +462,14 @@ def build_explanation_payload(
         "evidence_refs": [ref.to_dict() for ref in evidence_refs],
         "path_labels": path_labels,
     }
+    if result.application_reachability is not None:
+        payload["application_reachability"] = {
+            "status": result.application_reachability.status,
+            "coverage": result.application_reachability.coverage.value,
+            "limitations": list(result.application_reachability.limitations),
+            "path_count": len(result.application_reachability.paths),
+        }
+    return payload
 
 
 def _claim_supported(claim_kind: str, result: AnalyzerResult) -> bool:

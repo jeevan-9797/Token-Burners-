@@ -21,6 +21,7 @@ class ApplicationContext:
     """Application tree used for reachability checks, when available."""
 
     root: Path | None = None
+    report_reachability: bool = False
 
 
 @dataclass(frozen=True)

@@ -12,6 +12,7 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import Response
 from vercel.headers import HeadersContext
 
+from chainproof.application_api import ZIP_PATH
 from chainproof.cloud.auth import SupabaseAuth
 from chainproof.cloud.sandbox import VercelSandboxAnalyzer
 from chainproof.cloud.store import PostgresReportStore, current_owner
@@ -73,7 +74,11 @@ def secured_app(
                 ErrorResponse(code=exc.code, message=str(exc)),
                 headers={"Cache-Control": "no-store"},
             )
-        if request.method == "POST" and len(await request.body()) > 4096:
+        if (
+            request.method == "POST"
+            and request.url.path != ZIP_PATH
+            and len(await request.body()) > 4096
+        ):
             return error_response(
                 413,
                 ErrorResponse(code="BODY_TOO_LARGE", message="Scan request exceeds 4 KiB."),

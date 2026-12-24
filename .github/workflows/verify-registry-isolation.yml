@@ -3,10 +3,13 @@ name: Verify registry isolation
 on:
   push:
     branches:
+      - 'main'
       - 'codex/registry-isolation-verify-*'
       - 'release/chainproof-final'
       - 'release/e2e-final-audit'
       - 'deployment/vercel'
+      - 'feat/app-aware-backend'
+      - 'integration/app-aware'
 
 permissions:
   contents: read
@@ -90,6 +93,7 @@ jobs:
           npm run build
           npm exec -- playwright install --with-deps chromium
           npm run test:e2e
+          npm run test:e2e -- --config playwright.auth.config.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

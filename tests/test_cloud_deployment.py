@@ -1,24 +1,30 @@
 import io
+import json
 import os
 import re
 from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 from fastapi.testclient import TestClient
+from test_registry_workflow import emulated_worker as emulated_worker
+from test_registry_workflow import inert_registry as inert_registry
 
 psycopg = pytest.importorskip("psycopg")
 pytest.importorskip("vercel")
 
+from psycopg.types.json import Jsonb  # noqa: E402
 from vercel.headers import HeadersContext, get_headers  # noqa: E402
 
 from chainproof.cloud.api import secured_app  # noqa: E402
 from chainproof.cloud.sandbox import VercelSandboxAnalyzer, pack_inputs  # noqa: E402
 from chainproof.cloud.sandbox_worker import unpack  # noqa: E402
 from chainproof.cloud.store import PostgresReportStore, current_owner  # noqa: E402
-from chainproof.schemas.models import AnalyzerResult, DependencyChange  # noqa: E402
+from chainproof.registry.http import RegistryHTTP  # noqa: E402
+from chainproof.registry.isolation import DockerAnalyzer  # noqa: E402
+from chainproof.schemas.models import AnalyzerResult, DependencyChange, ScanReport  # noqa: E402
 from chainproof.services.interfaces import (  # noqa: E402
     AnalysisMetadata,
     ApplicationContext,
@@ -27,6 +33,26 @@ from chainproof.services.interfaces import (  # noqa: E402
 from chainproof.services.scan import ScanError, ScanService  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def make_phase_11_report(scan_id: str) -> ScanReport:
+    report = json.loads((ROOT / "contracts/hook.json").read_text(encoding="utf-8"))
+    report["scan_id"] = scan_id
+    report["application_source"] = {"kind": "zip", "manifest": "app/package.json"}
+    report["dependencies"][0]["application_reachability"] = {
+        "status": "confirmed_static",
+        "coverage": "complete",
+        "limitations": ["bounded_static_analysis"],
+        "paths": [
+            {
+                "kind": "call",
+                "consumer": {"path": "src/index.js", "line": 12},
+                "affected": {"path": "src/client.js", "line": 4},
+                "affected_function": "fetch",
+            }
+        ],
+    }
+    return ScanReport.model_validate(report)
 
 
 @pytest.fixture
@@ -149,6 +175,53 @@ def cloud_db():
         admin.execute("drop role chainproof_writer")
 
 
+def test_postgres_round_trips_phase_11_and_reads_legacy_reports(cloud_db):
+    store, (alice, bob, _), admin = cloud_db
+    report = make_phase_11_report(str(uuid4()))
+    legacy_data = json.loads((ROOT / "contracts/hook.json").read_text(encoding="utf-8"))
+    legacy_data["scan_id"] = str(uuid4())
+    legacy_report = ScanReport.model_validate(legacy_data)
+    assert "application_source" not in legacy_data
+    assert "application_reachability" not in legacy_data["dependencies"][0]
+
+    token = current_owner.set(alice)
+    try:
+        store.save(report)
+        actual = store.get(report.scan_id)
+        assert actual == report
+        assert actual is not None
+        assert actual.application_source == report.application_source
+        reachability = actual.dependencies[0].application_reachability
+        assert reachability is not None
+        assert reachability.status == "confirmed_static"
+        assert reachability.coverage.value == "complete"
+        assert reachability.limitations == ["bounded_static_analysis"]
+        assert [path.model_dump(mode="json") for path in reachability.paths] == [
+            {
+                "kind": "call",
+                "consumer": {"path": "src/index.js", "line": 12},
+                "affected": {"path": "src/client.js", "line": 4},
+                "affected_function": "fetch",
+            }
+        ]
+
+        admin.execute(
+            """INSERT INTO chainproof.reports (scan_id, owner_id, report)
+               VALUES (%s, %s, %s)""",
+            (legacy_report.scan_id, alice, Jsonb(legacy_data)),
+        )
+        assert store.get(legacy_report.scan_id) == legacy_report
+
+        other_owner_token = current_owner.set(bob)
+        try:
+            assert store.get(report.scan_id) is None
+            assert store.get(legacy_report.scan_id) is None
+        finally:
+            current_owner.reset(other_owner_token)
+    finally:
+        current_owner.reset(token)
+
+
 def test_real_database_ownership_downloads_quota_and_rls(cloud_db):
     store, (alice, bob, carol), admin = cloud_db
 
@@ -198,3 +271,46 @@ def test_real_database_ownership_downloads_quota_and_rls(cloud_db):
                     pytest.fail("A third concurrent reservation was admitted.")
     finally:
         current_owner.reset(token)
+
+
+def test_application_zip_uses_cloud_auth_owner_and_quota(
+    cloud_db, inert_registry, emulated_worker, monkeypatch
+):
+    store, (alice, bob, _), _ = cloud_db
+    monkeypatch.setattr(
+        RegistryHTTP, "post_json", lambda self, url, hosts, sink, limit, body: sink.write(b"{}")
+    )
+
+    def authenticate(value):
+        if value == "Bearer alice":
+            return alice
+        if value == "Bearer bob":
+            return bob
+        raise ScanError("AUTH_REQUIRED", "Authentication required.")
+
+    payload = io.BytesIO()
+    with ZipFile(payload, "w", ZIP_DEFLATED) as entries:
+        entries.writestr("package.json", '{"dependencies":{"demo":"1.0.0"}}')
+        entries.writestr("index.js", "export const unused = 1;")
+        entries.writestr("image.png", os.urandom(8192))
+    assert len(payload.getvalue()) > 4096
+    app = secured_app(store, authenticate, DockerAnalyzer("test", 5), [])
+    params = {"ecosystem": "npm", "package": "demo", "old": "1.0.0", "new": "1.0.1"}
+    route = "/v1/application-scans/zip"
+    with TestClient(app) as client:
+        headers = {"Content-Type": "application/zip"}
+        content = payload.getvalue()
+        assert (
+            client.post(route, params=params, content=content, headers=headers).status_code == 401
+        )
+        alice_headers = {**headers, "Authorization": "Bearer alice"}
+        response = client.post(route, params=params, content=content, headers=alice_headers)
+        assert response.status_code == 201, response.text
+        report = response.json()
+        base = f"/v1/scans/{report['scan_id']}"
+        assert client.get(f"{base}/report.json", headers=alice_headers).json() == report
+        bob_headers = {"Authorization": "Bearer bob"}
+        assert client.get(base, headers=bob_headers).status_code == 404
+        assert client.get("/v1/scans", headers=bob_headers).json() == []
+        response = client.post(route, params=params, content=content, headers=alice_headers)
+        assert response.status_code == 429 and response.json()["code"] == "SCAN_QUOTA"
