@@ -278,7 +278,10 @@ export function ApplicationScanPage() {
           <section className="notice" role="alert">
             <p className="with-icon error-icon">
               <Icon name="alert" />
-              {errorText(state.error)} No verdict was produced.
+              {state.error.code === "VALIDATION_ERROR"
+                ? "The server could not validate this application scan request. If the problem persists, contact the ChainProof team."
+                : errorText(state.error)}{" "}
+              No verdict was produced.
             </p>
             <div className="actions">
               <button type="button" className="button primary" onClick={scan}>

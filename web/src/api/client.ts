@@ -112,7 +112,11 @@ export async function runDemoScan(caseId: DemoCase, signal?: AbortSignal) {
 }
 
 export async function runRegistryScan(input: RegistryScanRequest, signal?: AbortSignal) {
-  return asReport(await request("/v1/registry-scans", post(input), signal, REGISTRY_TIMEOUT_MS));
+  const { ecosystem, package: name, old, new: candidate } = input;
+  return asReport(await request(
+    "/v1/registry-scans", post({ ecosystem, package: name, old, new: candidate }),
+    signal, REGISTRY_TIMEOUT_MS,
+  ));
 }
 
 async function applicationScan(path: string, init: RequestInit, signal?: AbortSignal) {
@@ -130,8 +134,9 @@ async function applicationScan(path: string, init: RequestInit, signal?: AbortSi
 export function runApplicationZipScan(
   zip: Uint8Array<ArrayBuffer>, selection: ApplicationSelection, signal?: AbortSignal,
 ) {
+  const { ecosystem, package: name, old, new: candidate } = selection;
   return applicationScan(
-    `/v1/application-scans/zip?${new URLSearchParams({ ...selection })}`,
+    `/v1/application-scans/zip?${new URLSearchParams({ ecosystem, package: name, old, new: candidate })}`,
     { method: "POST", headers: { "Content-Type": "application/zip" }, body: zip },
     signal,
   );
@@ -140,7 +145,13 @@ export function runApplicationZipScan(
 export function runApplicationGitHubScan(
   revision: GitHubRevision, selection: ApplicationSelection, signal?: AbortSignal,
 ) {
-  return applicationScan("/v1/application-scans/github", post({ ...revision, ...selection }), signal);
+  const { owner, repository, commit } = revision;
+  const { ecosystem, package: name, old, new: candidate } = selection;
+  return applicationScan(
+    "/v1/application-scans/github",
+    post({ owner, repository, commit, ecosystem, package: name, old, new: candidate }),
+    signal,
+  );
 }
 
 export async function getScan(scanId: string, signal?: AbortSignal) {

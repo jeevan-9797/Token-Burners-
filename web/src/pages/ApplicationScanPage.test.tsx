@@ -111,6 +111,20 @@ test("rejects ranges and the installed version before sending", async () => {
   expect(fetcher).not.toHaveBeenCalled();
 });
 
+test("explains an unexpected backend validation error without blaming the chosen version", async () => {
+  open("/application", () => json({
+    code: "VALIDATION_ERROR",
+    message: "Request validation failed.",
+    details: [{ location: ["query", "path"], message: "Extra inputs are not permitted" }],
+  }, 422));
+  await fill();
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("The server could not validate this application scan request.");
+  expect(alert.textContent).toContain("No verdict was produced.");
+  expect(alert.textContent).not.toContain("Check the package name");
+  expect(alert.textContent).not.toContain("Extra inputs");
+});
+
 test("each step of a call path opens its own explanation", async () => {
   open("/scans/x", () => json(paths));
   const flow = await screen.findByRole("list", { name: "Call path" });

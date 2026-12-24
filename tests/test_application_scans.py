@@ -137,6 +137,14 @@ def test_zip_api_validates_selection_and_limits(tmp_path, monkeypatch):
             "APPLICATION_VERSION_UNVERIFIED"
         )
         accepted = archive({"requirements.txt": "six==1.16.0\n", "app.py": "import six"})
+        extra = client.post(
+            path,
+            params={**params, "path": "application-scans/zip"},
+            headers=request_options["headers"],
+            content=accepted,
+        )
+        assert extra.status_code == 422
+        assert extra.json()["details"][0]["location"] == ["query", "path"]
         response = client.post(path, content=accepted, **request_options)
         assert response.status_code == 503
         assert response.json()["code"] == "DOCKER_UNAVAILABLE"
