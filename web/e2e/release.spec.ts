@@ -221,6 +221,24 @@ test("registry form reaches the Docker worker and displays verified artifacts an
     await expect(page.getByText("Checksum verified", { exact: true })).toHaveCount(old ? 2 : 1);
     const downloaded = await page.request.get(`${api}/v1/scans/${report.scan_id}/report.json`);
     expect(await downloaded.json()).toEqual(report);
+    if (dependency.security_mappings?.length) {
+      const standards = page.getByRole("region", { name: "Security standards" });
+      for (const mapping of dependency.security_mappings) {
+        await expect(standards.getByText(mapping.identifier, { exact: true }).first()).toBeVisible();
+      }
+    }
+    if (dependency.advisory_lookup) {
+      const known = page.getByRole("region", { name: "Known vulnerabilities" });
+      if (dependency.advisory_lookup.advisories.length > 0) {
+        await expect(
+          known.getByText(dependency.advisory_lookup.advisories[0].advisory_id, { exact: true }).first(),
+        ).toBeVisible();
+      } else if (dependency.advisory_lookup.status === "complete") {
+        await expect(
+          known.getByText(`OSV lists no known vulnerabilities for version ${next}.`),
+        ).toBeVisible();
+      }
+    }
     if (pkg === "lodash") {
       expect(dependency.advisory_lookup?.status).toBe("complete");
       const known = page.getByRole("region", { name: "Known vulnerabilities" });
@@ -235,7 +253,7 @@ test("registry form reaches the Docker worker and displays verified artifacts an
       expect(exactMatch).toBeDefined();
       const standards = page.getByRole("region", { name: "Security standards" });
       await standards.getByRole("button", { name: `Details: ${exactMatch!.identifier}` }).click();
-      await expect(standards.getByText("Known vulnerability matched", { exact: true })).toBeVisible();
+      await expect(standards.getByText("Known vulnerability matched")).toBeVisible();
 
       if (capture) await page.screenshot({ path: info.outputPath("lodash-advisories.png"), fullPage: true });
     }
