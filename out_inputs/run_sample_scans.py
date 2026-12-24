@@ -1,16 +1,19 @@
 """Run 3 live Docker application scans using out_inputs/sample-app.zip."""
 
+import io
 import json
 import os
 import sqlite3
 import sys
 from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi.testclient import TestClient
 
 from chainproof.main import create_app
 
 TESTED_SHA = "a4fd4ff23992e9b3e118aec0d8144946f762d8e7"
+MANIFESTS = frozenset({"package-lock.json", "package.json", "requirements.txt", "pyproject.toml"})
 TARGETS = [
     ("npm", "is-number", "6.0.0", "7.0.0", {"decision": "ALLOW", "score": 0}),
     (
@@ -24,13 +27,43 @@ TARGETS = [
 ]
 
 
+def prepare_upload_zip(raw_bytes: bytes) -> bytes:
+    """Mirror web/src/lib/application.ts wrapper() by stripping one top-level folder."""
+    with ZipFile(io.BytesIO(raw_bytes)) as src:
+        file_entries = [
+            info
+            for info in src.infolist()
+            if not info.is_dir()
+            and not info.orig_filename.startswith("__MACOSX/")
+            and not info.orig_filename.endswith(".DS_Store")
+        ]
+        names = [info.orig_filename.replace("\\", "/") for info in file_entries]
+        prefix = ""
+        if not any(name in MANIFESTS for name in names) and names:
+            roots = {name.split("/", 1)[0] for name in names}
+            if len(roots) == 1:
+                only_root = next(iter(roots))
+                if any(f"{only_root}/{manifest}" in names for manifest in MANIFESTS):
+                    prefix = f"{only_root}/"
+        if not prefix:
+            return raw_bytes
+        buf = io.BytesIO()
+        with ZipFile(buf, "w", compression=ZIP_DEFLATED) as dst:
+            for info in file_entries:
+                rel_name = info.orig_filename.replace("\\", "/").removeprefix(prefix)
+                if rel_name:
+                    dst.writestr(rel_name, src.read(info))
+        return buf.getvalue()
+
+
 def main() -> int:
     out_dir = Path("out/app-aware-verify")
     reports_dir = out_dir / "reports"
     reports_dir.mkdir(parents=True, exist_ok=True)
 
     zip_path = Path("out_inputs/sample-app.zip")
-    zip_bytes = zip_path.read_bytes()
+    raw_zip_bytes = zip_path.read_bytes()
+    upload_zip_bytes = prepare_upload_zip(raw_zip_bytes)
 
     db_env = os.environ.get("CHAINPROOF_REPORT_DB_PATH")
     assert db_env, "CHAINPROOF_REPORT_DB_PATH must be set"
@@ -42,7 +75,7 @@ def main() -> int:
             resp = client.post(
                 "/v1/application-scans/zip",
                 params={"ecosystem": ecosystem, "package": package, "old": old_ver, "new": new_ver},
-                content=zip_bytes,
+                content=upload_zip_bytes,
                 headers={"Content-Type": "application/zip"},
             )
             assert resp.status_code == 201, (
@@ -104,7 +137,8 @@ def main() -> int:
 
     summary = {
         "tested_sha": TESTED_SHA,
-        "sample_zip_bytes": len(zip_bytes),
+        "sample_zip_bytes": len(raw_zip_bytes),
+        "prepared_zip_bytes": len(upload_zip_bytes),
         "sqlite_row_count": db_count,
         "targets": rows,
         "all_matched": all(r["matches_expected"] for r in rows),
