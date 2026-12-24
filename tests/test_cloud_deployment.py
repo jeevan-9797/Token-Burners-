@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import re
 from dataclasses import replace
@@ -14,6 +15,7 @@ from test_registry_workflow import inert_registry as inert_registry
 psycopg = pytest.importorskip("psycopg")
 pytest.importorskip("vercel")
 
+from psycopg.types.json import Jsonb  # noqa: E402
 from vercel.headers import HeadersContext, get_headers  # noqa: E402
 
 from chainproof.cloud.api import secured_app  # noqa: E402
@@ -22,7 +24,7 @@ from chainproof.cloud.sandbox_worker import unpack  # noqa: E402
 from chainproof.cloud.store import PostgresReportStore, current_owner  # noqa: E402
 from chainproof.registry.http import RegistryHTTP  # noqa: E402
 from chainproof.registry.isolation import DockerAnalyzer  # noqa: E402
-from chainproof.schemas.models import AnalyzerResult, DependencyChange  # noqa: E402
+from chainproof.schemas.models import AnalyzerResult, DependencyChange, ScanReport  # noqa: E402
 from chainproof.services.interfaces import (  # noqa: E402
     AnalysisMetadata,
     ApplicationContext,
@@ -31,6 +33,26 @@ from chainproof.services.interfaces import (  # noqa: E402
 from chainproof.services.scan import ScanError, ScanService  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def make_phase_11_report(scan_id: str) -> ScanReport:
+    report = json.loads((ROOT / "contracts/hook.json").read_text(encoding="utf-8"))
+    report["scan_id"] = scan_id
+    report["application_source"] = {"kind": "zip", "manifest": "app/package.json"}
+    report["dependencies"][0]["application_reachability"] = {
+        "status": "confirmed_static",
+        "coverage": "complete",
+        "limitations": ["bounded_static_analysis"],
+        "paths": [
+            {
+                "kind": "call",
+                "consumer": {"path": "src/index.js", "line": 12},
+                "affected": {"path": "src/client.js", "line": 4},
+                "affected_function": "fetch",
+            }
+        ],
+    }
+    return ScanReport.model_validate(report)
 
 
 @pytest.fixture
@@ -151,6 +173,53 @@ def cloud_db():
         admin.execute("drop schema auth cascade")
         admin.execute("drop role chainproof_test")
         admin.execute("drop role chainproof_writer")
+
+
+def test_postgres_round_trips_phase_11_and_reads_legacy_reports(cloud_db):
+    store, (alice, bob, _), admin = cloud_db
+    report = make_phase_11_report(str(uuid4()))
+    legacy_data = json.loads((ROOT / "contracts/hook.json").read_text(encoding="utf-8"))
+    legacy_data["scan_id"] = str(uuid4())
+    legacy_report = ScanReport.model_validate(legacy_data)
+    assert "application_source" not in legacy_data
+    assert "application_reachability" not in legacy_data["dependencies"][0]
+
+    token = current_owner.set(alice)
+    try:
+        store.save(report)
+        actual = store.get(report.scan_id)
+        assert actual == report
+        assert actual is not None
+        assert actual.application_source == report.application_source
+        reachability = actual.dependencies[0].application_reachability
+        assert reachability is not None
+        assert reachability.status == "confirmed_static"
+        assert reachability.coverage.value == "complete"
+        assert reachability.limitations == ["bounded_static_analysis"]
+        assert [path.model_dump(mode="json") for path in reachability.paths] == [
+            {
+                "kind": "call",
+                "consumer": {"path": "src/index.js", "line": 12},
+                "affected": {"path": "src/client.js", "line": 4},
+                "affected_function": "fetch",
+            }
+        ]
+
+        admin.execute(
+            """INSERT INTO chainproof.reports (scan_id, owner_id, report)
+               VALUES (%s, %s, %s)""",
+            (legacy_report.scan_id, alice, Jsonb(legacy_data)),
+        )
+        assert store.get(legacy_report.scan_id) == legacy_report
+
+        other_owner_token = current_owner.set(bob)
+        try:
+            assert store.get(report.scan_id) is None
+            assert store.get(legacy_report.scan_id) is None
+        finally:
+            current_owner.reset(other_owner_token)
+    finally:
+        current_owner.reset(token)
 
 
 def test_real_database_ownership_downloads_quota_and_rls(cloud_db):
