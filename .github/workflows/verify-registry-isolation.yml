@@ -56,8 +56,33 @@ jobs:
           backend_pid=""
           web_pid=""
           cleanup() {
-            if [ -n "$web_pid" ]; then kill "$web_pid" 2>/dev/null || true; wait "$web_pid" 2>/dev/null || true; fi
-            if [ -n "$backend_pid" ]; then kill "$backend_pid" 2>/dev/null || true; wait "$backend_pid" 2>/dev/null || true; fi
+            for pid in "$web_pid" "$backend_pid"; do
+              if [ -n "$pid" ]; then
+                kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+                pkill -TERM -P "$pid" 2>/dev/null || true
+              fi
+            done
+            fuser -k 3000/tcp 8000/tcp >/dev/null 2>&1 || true
+            sleep 1
+            for pid in "$web_pid" "$backend_pid"; do
+              if [ -n "$pid" ]; then
+                kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+                wait "$pid" 2>/dev/null || true
+              fi
+            done
+            fuser -k -9 3000/tcp 8000/tcp >/dev/null 2>&1 || true
+            uv run --locked python - <<'PY'
+          import socket, time
+          deadline = time.monotonic() + 10
+          for port in (3000, 8000):
+              while True:
+                  with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                      if sock.connect_ex(("127.0.0.1", port)) != 0:
+                          break
+                  assert time.monotonic() < deadline, f"Port {port} remained in use after Part B cleanup"
+                  time.sleep(0.25)
+          print("Verified ports 3000 and 8000 are free after Part B.")
+          PY
           }
           trap cleanup EXIT
 
@@ -66,11 +91,11 @@ jobs:
           CHAINPROOF_REPORT_STORE=sqlite \
           CHAINPROOF_REPORT_DB_PATH="$GITHUB_WORKSPACE/out/app-aware-verify/reports.sqlite3" \
           CHAINPROOF_CORS_ORIGINS='["http://localhost:3000"]' \
-          uv run --locked uvicorn chainproof.main:app --host 127.0.0.1 --port 8000 \
+          setsid uv run --locked uvicorn chainproof.main:app --host 127.0.0.1 --port 8000 \
             >"$GITHUB_WORKSPACE/out/app-aware-verify/screenshots-backend.log" 2>&1 &
           backend_pid=$!
 
-          npm --prefix web run preview -- --host localhost --port 3000 --strictPort \
+          setsid npm --prefix web run preview -- --host localhost --port 3000 --strictPort \
             >"$GITHUB_WORKSPACE/out/app-aware-verify/screenshots-web.log" 2>&1 &
           web_pid=$!
 
@@ -86,11 +111,25 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
+          fuser -k 3000/tcp 8000/tcp >/dev/null 2>&1 || true
+          uv run --locked python - <<'PY'
+          import socket
+          for port in (3000, 8000):
+              with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                  assert sock.connect_ex(("127.0.0.1", port)) != 0, f"Port {port} is busy before Part C"
+          print("Verified ports 3000 and 8000 are free before Part C.")
+          PY
+
           mkdir -p "$GITHUB_WORKSPACE/out/app-aware-verify/playwright-results"
           rm -f /tmp/playwright-e2e-reports.sqlite3*
           backend_pid=""
           cleanup() {
-            if [ -n "$backend_pid" ]; then kill "$backend_pid" 2>/dev/null || true; wait "$backend_pid" 2>/dev/null || true; fi
+            if [ -n "$backend_pid" ]; then
+              kill -TERM -- "-$backend_pid" 2>/dev/null || kill -TERM "$backend_pid" 2>/dev/null || true
+              pkill -TERM -P "$backend_pid" 2>/dev/null || true
+              wait "$backend_pid" 2>/dev/null || true
+            fi
+            fuser -k 8000/tcp >/dev/null 2>&1 || true
             if [ -d "$GITHUB_WORKSPACE/web/test-results" ]; then
               cp -r "$GITHUB_WORKSPACE/web/test-results" "$GITHUB_WORKSPACE/out/app-aware-verify/playwright-results/"
             fi
@@ -106,7 +145,7 @@ jobs:
           CHAINPROOF_REPORT_DB_PATH="/tmp/playwright-e2e-reports.sqlite3" \
           CHAINPROOF_CORS_ORIGINS='["http://localhost:3000"]' \
           CHAINPROOF_ANALYSIS_TIMEOUT_SECONDS=30 \
-          uv run --locked uvicorn chainproof.main:app --host 127.0.0.1 --port 8000 \
+          setsid uv run --locked uvicorn chainproof.main:app --host 127.0.0.1 --port 8000 \
             >"$GITHUB_WORKSPACE/out/app-aware-verify/e2e-backend.log" 2>&1 &
           backend_pid=$!
 
