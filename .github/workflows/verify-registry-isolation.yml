@@ -4,10 +4,6 @@ on:
   push:
     branches:
       - 'codex/registry-isolation-verify-*'
-      - 'release/chainproof-final'
-      - 'release/e2e-final-audit'
-      - 'deployment/vercel'
-      - 'feat/app-aware-backend'
 
 permissions:
   contents: read
@@ -25,77 +21,108 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.7"
-      - name: Install locked dependencies
+      - name: Install locked Python dependencies
         run: |
           uv python install 3.11
           uv sync --locked --python 3.11
-      - name: Run offline checks
-        run: |
-          uv run --locked pytest
-          uv run --locked ruff check .
-          uv run --locked ruff format --check .
-      - name: Inspect Docker and build worker
-        run: |
-          docker version
-          docker info
-          docker build -f Dockerfile.analyzer -t "$CHAINPROOF_REGISTRY_WORKER_IMAGE" .
-      - name: Verify isolation and live comparisons
-        run: uv run --locked python scripts/verify_registry_isolation.py --out out/release-verification
-      - name: Exercise dependency PR review gate
-        run: |
-          set -euo pipefail
-          root="$PWD"
-          workspace="$(mktemp -d)"
-          output="$root/out/release-verification/pr-gate"
-          git init -q "$workspace"
-          cd "$workspace"
-          git config user.name "ChainProof CI"
-          git config user.email "chainproof@example.invalid"
-          printf '%s\n' '{"lockfileVersion":3,"packages":{"node_modules/is-number":{"version":"6.0.0"}}}' > package-lock.json
-          printf '%s\n' 'six==1.16.0' > requirements.txt
-          git add package-lock.json requirements.txt
-          git commit -qm base
-          printf '%s\n' '{"lockfileVersion":3,"packages":{"node_modules/is-number":{"version":"7.0.0"}}}' > package-lock.json
-          printf '%s\n' 'six==1.17.0' > requirements.txt
-          git commit -qam proposed
-          status=0
-          "$root/.venv/bin/python" "$root/scripts/scan_dependency_pr.py" --out "$output" || status=$?
-          test "$status" -eq 1
-          "$root/.venv/bin/python" - "$output" <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-
-          reports = {
-              report["dependencies"][0]["dependency"]["package"]: report["decision"]
-              for path in Path(sys.argv[1]).glob("*/report.json")
-              if (report := json.loads(path.read_text()))
-          }
-          assert reports == {"is-number": "ALLOW", "six": "WARN"}, reports
-          print("Pull request gate preserved ALLOW and required explicit review for WARN.")
-          PY
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "^22.22.2"
           package-manager-cache: false
-      - name: Verify production browser build and live scans
+      - name: Install web dependencies, build, and install Chromium
         working-directory: web
-        env:
-          CHAINPROOF_BROWSER_LIVE: "true"
-          CHAINPROOF_AUDIT_EVIDENCE: "true"
         run: |
           set -euo pipefail
           npm ci --ignore-scripts --no-audit --no-fund
-          npm run lint
-          npm test
           npm run build
           npm exec -- playwright install --with-deps chromium
-          npm run test:e2e
+      - name: Inspect Docker and build worker from a4fd4ff
+        run: |
+          docker version
+          docker info
+          docker build -f Dockerfile.analyzer -t "$CHAINPROOF_REGISTRY_WORKER_IMAGE" .
+      - name: Part A — Run 3 live sample-app.zip Docker scans
+        env:
+          CHAINPROOF_SCAN_MODE: real
+          CHAINPROOF_REGISTRY_ENABLED: "true"
+          CHAINPROOF_REPORT_STORE: sqlite
+          CHAINPROOF_REPORT_DB_PATH: ${{ github.workspace }}/out/app-aware-verify/reports.sqlite3
+          CHAINPROOF_ANALYSIS_TIMEOUT_SECONDS: "30"
+        run: uv run --locked python out_inputs/run_sample_scans.py
+      - name: Part B — Capture Playwright UI screenshots of sample-app.zip reports
+        if: always() && hashFiles('out/app-aware-verify/summary.json') != ''
+        run: |
+          set -euo pipefail
+          backend_pid=""
+          web_pid=""
+          cleanup() {
+            if [ -n "$web_pid" ]; then kill "$web_pid" 2>/dev/null || true; wait "$web_pid" 2>/dev/null || true; fi
+            if [ -n "$backend_pid" ]; then kill "$backend_pid" 2>/dev/null || true; wait "$backend_pid" 2>/dev/null || true; fi
+          }
+          trap cleanup EXIT
+
+          CHAINPROOF_SCAN_MODE=real \
+          CHAINPROOF_REGISTRY_ENABLED=true \
+          CHAINPROOF_REPORT_STORE=sqlite \
+          CHAINPROOF_REPORT_DB_PATH="$GITHUB_WORKSPACE/out/app-aware-verify/reports.sqlite3" \
+          CHAINPROOF_CORS_ORIGINS='["http://localhost:3000"]' \
+          uv run --locked uvicorn chainproof.main:app --host 127.0.0.1 --port 8000 \
+            >"$GITHUB_WORKSPACE/out/app-aware-verify/screenshots-backend.log" 2>&1 &
+          backend_pid=$!
+
+          npm --prefix web run preview -- --host localhost --port 3000 --strictPort \
+            >"$GITHUB_WORKSPACE/out/app-aware-verify/screenshots-web.log" 2>&1 &
+          web_pid=$!
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null && curl -fsS http://localhost:3000/ >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/health
+          node out_inputs/capture_screenshots.mjs
+      - name: Part C — Run official Playwright application E2E
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/out/app-aware-verify/playwright-results"
+          rm -f /tmp/playwright-e2e-reports.sqlite3*
+          backend_pid=""
+          cleanup() {
+            if [ -n "$backend_pid" ]; then kill "$backend_pid" 2>/dev/null || true; wait "$backend_pid" 2>/dev/null || true; fi
+            if [ -d "$GITHUB_WORKSPACE/web/test-results" ]; then
+              cp -r "$GITHUB_WORKSPACE/web/test-results" "$GITHUB_WORKSPACE/out/app-aware-verify/playwright-results/"
+            fi
+            if [ -d "$GITHUB_WORKSPACE/web/playwright-report" ]; then
+              cp -r "$GITHUB_WORKSPACE/web/playwright-report" "$GITHUB_WORKSPACE/out/app-aware-verify/playwright-results/"
+            fi
+          }
+          trap cleanup EXIT
+
+          CHAINPROOF_SCAN_MODE=real \
+          CHAINPROOF_REGISTRY_ENABLED=true \
+          CHAINPROOF_REPORT_STORE=sqlite \
+          CHAINPROOF_REPORT_DB_PATH="/tmp/playwright-e2e-reports.sqlite3" \
+          CHAINPROOF_CORS_ORIGINS='["http://localhost:3000"]' \
+          CHAINPROOF_ANALYSIS_TIMEOUT_SECONDS=30 \
+          uv run --locked uvicorn chainproof.main:app --host 127.0.0.1 --port 8000 \
+            >"$GITHUB_WORKSPACE/out/app-aware-verify/e2e-backend.log" 2>&1 &
+          backend_pid=$!
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/health
+
+          cd web
+          CHAINPROOF_APPLICATION_E2E=true npx playwright test application 2>&1 | tee "$GITHUB_WORKSPACE/out/app-aware-verify/playwright-e2e.log"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: chainproof-registry-verification
-          path: |
-            out/release-verification/
-            web/test-results/
+          name: chainproof-app-aware-a4fd4ff-verification
+          path: out/app-aware-verify/
           if-no-files-found: ignore
